@@ -122,7 +122,7 @@
     document.body.classList.add('com-lateral');
     const admin = perfil.papel === 'admin';
     // módulos ainda em construção ficam fora do menu
-    const EM_BREVE = window.SST_EM_BREVE || ['inspecoes', 'extintores'];
+    const EM_BREVE = window.SST_EM_BREVE || [];
     const secoes = [
       { t: '', itens: [admin ? ['painel', 'painel.html', 'layout-dashboard', 'Início'] : ['inicio', 'index.html', 'house', 'Início'],
                        ...(admin ? [] : [['painel', 'painel.html', 'layout-dashboard', 'Painel']])] },

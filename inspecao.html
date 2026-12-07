@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inspeção — Sistema SST</title>
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
+<style>
+  .sst-main { max-width: 1080px; }
+  .barra-insp { position: sticky; top: var(--topo, 0px); z-index: 30; background: var(--fundo, #f3f5f8); padding: 10px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .barra-insp .num { font-family: Consolas, monospace; font-weight: 700; color: var(--azul); font-size: 15px; margin-right: auto; }
+  .placar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
+  @media (max-width: 700px) { .placar { grid-template-columns: repeat(2, 1fr); } }
+  .placar div { padding: 10px 12px; }
+  .placar b { font-size: 22px; display: block; }
+  .placar span { font-size: 11.5px; color: var(--cinza); }
+  .item { border-bottom: 1px solid #eef0f3; padding: 12px 16px; }
+  .item:last-child { border-bottom: 0; }
+  .item-topo { display: flex; gap: 12px; align-items: flex-start; }
+  .item-topo .n { font-weight: 700; color: var(--cinza); font-size: 12px; min-width: 22px; padding-top: 2px; }
+  .item-topo .txt { flex: 1; font-size: 13.5px; line-height: 1.4; }
+  .res { display: flex; gap: 4px; flex-shrink: 0; }
+  .res button { font: inherit; font-size: 12px; font-weight: 700; border: 1.5px solid var(--borda); background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; color: #4b5563; min-width: 44px; }
+  .res button[data-r=C].on { background: #0ca30c; border-color: #0ca30c; color: #fff; }
+  .res button[data-r=NC].on { background: #d03b3b; border-color: #d03b3b; color: #fff; }
+  .res button[data-r=NA].on { background: #6b7280; border-color: #6b7280; color: #fff; }
+  .item-det { margin: 10px 0 0 34px; display: grid; gap: 8px; }
+  .item-det textarea, .item-det input, .item-det select { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid #cfd5dd; border-radius: 6px; width: 100%; background: #fff; }
+  .item-det textarea { min-height: 40px; resize: vertical; }
+  .acao-box { border: 1.5px solid #f3c1c1; background: #fff7f7; border-radius: 8px; padding: 10px 12px; display: grid; grid-template-columns: 1fr 200px 150px 140px; gap: 8px; align-items: end; }
+  .acao-box label { font-size: 11px; font-weight: 700; color: #8a1f1f; text-transform: uppercase; letter-spacing: .4px; display: block; margin-bottom: 3px; }
+  .acao-box .tit { grid-column: 1 / -1; font-size: 12px; font-weight: 700; color: #a3123f; display: flex; align-items: center; gap: 6px; }
+  @media (max-width: 760px) { .acao-box { grid-template-columns: 1fr 1fr; } .acao-box > div:first-of-type { grid-column: 1 / -1; } }
+  .fotos { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .fotos .f { position: relative; }
+  .fotos img { width: 84px; height: 84px; object-fit: cover; border-radius: 6px; border: 1px solid var(--borda); display: block; }
+  .fotos .f button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #d03b3b; color: #fff; cursor: pointer; font-size: 12px; line-height: 20px; padding: 0; }
+  .item.elogio { background: #f4fbf4; }
+  .item.elogio .txt::before { content: 'Destaque positivo · '; color: #1b6b1f; font-weight: 700; }
+  .item.avulso .txt::before { content: 'Apontamento · '; color: #a3123f; font-weight: 700; }
+  table.plano td, table.plano th { font-size: 12.5px; }
+  .ro .res button, .ro .item-det textarea, .ro .item-det input:not(.st), .ro .item-det select:not(.st) { pointer-events: none; }
+  .cab-print { display: none; }
+  @media print {
+    .barra-insp, .sem-impressao, .fotos .f button, .res button:not(.on) { display: none !important; }
+    .cab-print { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid var(--azul); padding-bottom: 10px; margin-bottom: 12px; }
+    .cab-print img { height: 46px; }
+    .item { break-inside: avoid; }
+    .item-det textarea, .item-det input, .item-det select { border: 0; padding: 0; }
+  }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+<main class="sst-main">
+  <div id="carregando" class="carregando" style="min-height:240px"><div><div class="giro"></div>Carregando…</div></div>
+  <div id="conteudo" hidden>
+    <div class="barra-insp">
+      <span class="num" id="num"></span>
+      <span id="salvo" style="font-size:12px;color:var(--cinza)"></span>
+      <button class="btn" type="button" id="b-imprimir"><i data-ic="printer"></i><span>Imprimir</span></button>
+      <button class="btn" type="button" id="b-finalizar"><i data-ic="circle-check"></i><span>Finalizar</span></button>
+      <button class="btn primario" type="button" id="b-salvar"><i data-ic="save"></i><span>Salvar</span></button>
+    </div>
+    <div class="cab-print"><img src="img/logo-db.png" alt="DB"><div><b style="font-size:16px;color:var(--azul)">Relatório de inspeção de segurança</b><div id="cab-print-sub" style="font-size:12px;color:var(--cinza)"></div></div></div>
+
+    <div class="sst-card" style="padding:16px 18px;margin-bottom:14px">
+      <div class="grade g4">
+        <div class="campo"><label>Inspeção</label><input id="f-titulo" disabled></div>
+        <div class="campo"><label>Unidade</label><input id="f-unidade" disabled></div>
+        <div class="campo"><label>Data</label><input id="f-data" type="date"></div>
+        <div class="campo"><label>Local / área inspecionada</label><input id="f-local" placeholder="Ex.: Fábrica de ração — moega"></div>
+      </div>
+    </div>
+
+    <div class="placar" id="placar"></div>
+
+    <div class="secao-t">Checklist</div>
+    <div class="sst-card" id="itens"></div>
+    <div class="sem-impressao" style="display:flex;gap:8px;margin:10px 0 0;flex-wrap:wrap">
+      <button class="btn" type="button" id="b-apont"><i data-ic="triangle-alert"></i><span>Apontamento fora do checklist</span></button>
+      <button class="btn" type="button" id="b-elogio"><i data-ic="thumbs-up"></i><span>Destaque positivo</span></button>
+    </div>
+
+    <div class="secao-t" style="margin-top:26px">Observações gerais</div>
+    <div class="sst-card" style="padding:12px 14px"><textarea id="f-obs" style="width:100%;min-height:70px;border:0;font:inherit;font-size:13px;resize:vertical;outline:none" placeholder="Comentários da inspeção, pessoas acompanhando, etc."></textarea></div>
+
+    <div class="secao-t" style="margin-top:26px">Plano de ação desta inspeção</div>
+    <div class="sst-card"><div class="tabela-wrap" id="plano"></div></div>
+  </div>
+</main>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script src="js/modulos.js"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST;
+const $ = id => document.getElementById(id);
+let eu, insp, gestores = [], urls = {}, sujo = false, podeEditar = false;
+const marcarSujo = () => { sujo = true; $('salvo').textContent = 'Alterações não salvas'; };
+
+function gestoresDaUnidade(atual) {
+  return gestores.filter(g => (g.ativo && (!g.unidades.length || g.unidades.includes(insp.unidade))) || g.id === atual);
+}
+function opGestores(atual) {
+  return `<option value="">Escolha o responsável…</option>${gestoresDaUnidade(atual).map(g => `<option value="${g.id}" ${g.id === atual ? 'selected' : ''}>${esc(g.nome)}${g.cargo ? ' · ' + esc(g.cargo) : ''}</option>`).join('')}`;
+}
+
+function desenharItens() {
+  const it = insp.itens;
+  let n = 0;
+  $('itens').innerHTML = it.map((x, i) => {
+    const tipo = x.tipo || 'check';
+    if (tipo === 'check') n++;
+    const a = x.acao || {};
+    return `<div class="item ${tipo === 'elogio' ? 'elogio' : tipo === 'avulso' ? 'avulso' : ''}" data-i="${i}">
+      <div class="item-topo"><span class="n">${tipo === 'check' ? n : ''}</span>
+        <div class="txt">${tipo === 'check' ? esc(x.texto) : `<input data-c="texto" value="${esc(x.texto)}" placeholder="${tipo === 'elogio' ? 'O que estava muito bom (ex.: caminho seguro bem sinalizado)' : 'O que foi encontrado'}" style="font:inherit;border:1px solid #cfd5dd;border-radius:6px;padding:6px 8px;width:calc(100% - 20px)">`}</div>
+        ${tipo === 'check' ? `<div class="res">${['C', 'NC', 'NA'].map(r => `<button type="button" data-r="${r}" class="${x.res === r ? 'on' : ''}" title="${{ C: 'Conforme', NC: 'Não conforme', NA: 'Não se aplica' }[r]}">${r}</button>`).join('')}</div>`
+          : `<button type="button" class="btn pequeno perigo sem-impressao" data-rem title="Remover">${SST.ic('trash-2', 13)}</button>`}
+      </div>
+      <div class="item-det" ${x.res || tipo !== 'check' ? '' : 'hidden'}>
+        <textarea data-c="obs" placeholder="Observação (opcional)">${esc(x.obs || '')}</textarea>
+        ${x.res === 'NC' ? `<div class="acao-box">
+          <div class="tit">${SST.ic('triangle-alert', 14)}Ação para corrigir</div>
+          <div><label>O que precisa ser feito</label><input data-a="oque" value="${esc(a.oque || '')}" placeholder="Ex.: Necessário instalar proteção na correia"></div>
+          <div><label>Responsável</label><select data-a="gestor_id">${opGestores(a.gestor_id)}</select></div>
+          <div><label>Prazo</label><input data-a="prazo" type="date" value="${esc(a.prazo || '')}"></div>
+          <div><label>Situação</label><select data-a="status" class="st">${SST.opcoesStatus(a.status || 'pendente')}</select></div>
+        </div>` : ''}
+        <div class="fotos">${(x.fotos || []).map((f, fi) => `<div class="f"><a href="${urls[f] || '#'}" target="_blank" rel="noopener"><img src="${urls[f] || ''}" alt="Foto"></a><button type="button" data-delfoto="${fi}" title="Remover foto">×</button></div>`).join('')}
+          <button type="button" class="btn pequeno sem-impressao" data-foto>${SST.ic('camera', 14)}<span>Foto</span></button></div>
+      </div>
+    </div>`;
+  }).join('') || '<div class="vazio-p">Sem itens.</div>';
+  $('itens').querySelectorAll('.item').forEach(div => {
+    const x = insp.itens[+div.dataset.i];
+    div.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+      x.res = x.res === b.dataset.r ? '' : b.dataset.r;
+      if (x.res === 'NC' && !x.acao) x.acao = { id: SST.novoId(), oque: '', gestor_id: '', quem: '', prazo: '', status: 'pendente' };
+      marcarSujo(); desenharItens(); desenharResumo();
+      if (x.res === 'NC') setTimeout(() => { const el = $('itens').querySelector(`[data-i="${div.dataset.i}"] [data-a=oque]`); if (el) el.focus(); }, 30);
+    });
+    div.querySelectorAll('[data-c]').forEach(el => el.oninput = () => { x[el.dataset.c] = el.value; marcarSujo(); });
+    div.querySelectorAll('[data-a]').forEach(el => el.onchange = el.oninput = () => {
+      x.acao[el.dataset.a] = el.value;
+      if (el.dataset.a === 'gestor_id') x.acao.quem = (gestores.find(g => g.id === el.value) || {}).nome || '';
+      if (el.dataset.a === 'status') SST.ajustarConclusao(x.acao);
+      marcarSujo(); desenharPlano(); desenharResumo();
+    });
+    const rem = div.querySelector('[data-rem]'); if (rem) rem.onclick = () => { if (confirm('Remover este item?')) { insp.itens.splice(+div.dataset.i, 1); marcarSujo(); desenharItens(); desenharResumo(); } };
+    div.querySelector('[data-foto]').onclick = () => adicionarFoto(x);
+    div.querySelectorAll('[data-delfoto]').forEach(b => b.onclick = () => { x.fotos.splice(+b.dataset.delfoto, 1); marcarSujo(); desenharItens(); });
+  });
+  desenharPlano();
+}
+function desenharResumo() {
+  const ch = insp.itens.filter(x => (x.tipo || 'check') === 'check');
+  const c = ch.filter(x => x.res === 'C').length, nc = insp.itens.filter(x => x.res === 'NC').length, na = ch.filter(x => x.res === 'NA').length;
+  const resp = ch.filter(x => x.res).length, el = insp.itens.filter(x => x.tipo === 'elogio').length;
+  const pct = (c + ch.filter(x => x.res === 'NC').length) ? Math.round(100 * c / (c + ch.filter(x => x.res === 'NC').length)) : null;
+  $('placar').innerHTML = `<div class="sst-card"><b>${resp}/${ch.length}</b><span>itens verificados</span></div>
+    <div class="sst-card"><b style="color:#0ca30c">${c}</b><span>conformes</span></div>
+    <div class="sst-card"><b style="color:#d03b3b">${nc}</b><span>não conformidades</span></div>
+    <div class="sst-card"><b style="color:#6b7280">${na}</b><span>não se aplica</span></div>
+    <div class="sst-card"><b style="color:var(--azul)">${pct === null ? '—' : pct + '%'}</b><span>conformidade${el ? ` · ${el} destaque(s)` : ''}</span></div>`;
+}
+function desenharPlano() {
+  const acs = insp.itens.filter(x => x.res === 'NC' && x.acao);
+  const el = insp.itens.filter(x => x.tipo === 'elogio' && x.texto);
+  $('plano').innerHTML = (acs.length ? `<table class="tabela plano compacta"><thead><tr><th>Não conformidade</th><th>O que precisa ser feito</th><th>Responsável</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>
+    ${acs.map(x => { const st = SST.situacaoAcao({ status: x.acao.status, quando: SST.dataBR(x.acao.prazo) }); return `<tr class="sem-clique"><td>${esc(x.texto)}</td><td><b>${esc(x.acao.oque || '—')}</b></td>
+      <td>${esc(x.acao.quem || '—')}</td><td>${x.acao.prazo ? SST.dataBR(x.acao.prazo) : '—'}</td>
+      <td><span class="marca-st ${{ concluida: 'ok', atrasada: 'ruim', andamento: 'info', pendente: 'aviso', cancelada: 'neutro' }[st]}">${SST.STATUS_ACAO[st].rotulo}</span></td></tr>`; }).join('')}</tbody></table>`
+    : '<div class="vazio-p">Nenhuma não conformidade até agora.</div>') +
+    (el.length ? `<div style="padding:10px 14px;border-top:1px solid var(--borda);font-size:13px"><b style="color:#1b6b1f">Destaques positivos:</b> ${el.map(x => esc(x.texto)).join('; ')}</div>` : '');
+}
+
+function adicionarFoto(x) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+  inp.onchange = async () => {
+    for (const f of inp.files) {
+      try {
+        const blob = await SST.comprimirImagem(f, 1600, 0.78);
+        const caminho = `${insp.id}/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from('inspecoes').upload(caminho, blob, { contentType: 'image/jpeg' });
+        if (error) throw error;
+        (x.fotos = x.fotos || []).push(caminho);
+        urls[caminho] = URL.createObjectURL(blob);
+      } catch (e) { toast(traduzErro(e), 'erro'); }
+    }
+    marcarSujo(); desenharItens(); salvar(true);
+  };
+  inp.click();
+}
+
+function validar() {
+  const falta = insp.itens.filter(x => x.res === 'NC' && x.acao && (!x.acao.oque || !x.acao.gestor_id || !x.acao.prazo));
+  return falta.length ? `${falta.length} não conformidade(s) sem ação completa (o que fazer, responsável e prazo).` : '';
+}
+async function salvar(silencioso) {
+  insp.itens.forEach(x => { if (x.acao) { x.acao.quando = SST.dataBR(x.acao.prazo); SST.ajustarConclusao(x.acao); } });
+  const b = $('b-salvar'); b.disabled = true;
+  const { error } = await sb.from('inspecoes').update({ itens: insp.itens, observacoes: $('f-obs').value, local: $('f-local').value.trim(), data: $('f-data').value || insp.data }).eq('id', insp.id);
+  b.disabled = false;
+  if (error) { toast('Não foi possível salvar: ' + traduzErro(error), 'erro', 6000); return false; }
+  sujo = false; $('salvo').textContent = 'Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  if (!silencioso) { const v = validar(); toast(v ? 'Salvo. Atenção: ' + v : `Inspeção ${insp.numero} salva.`, v ? 'erro' : 'ok', v ? 6000 : 3000); }
+  return true;
+}
+async function finalizar() {
+  const ch = insp.itens.filter(x => (x.tipo || 'check') === 'check');
+  const semResp = ch.filter(x => !x.res).length;
+  const v = validar();
+  if (v) return toast(v, 'erro', 6000);
+  if (semResp && !confirm(`${semResp} item(ns) do checklist sem resposta. Finalizar mesmo assim?`)) return;
+  if (!(await salvar(true))) return;
+  const { error } = await sb.from('inspecoes').update({ situacao: 'finalizada' }).eq('id', insp.id);
+  if (error) return toast(traduzErro(error), 'erro');
+  insp.situacao = 'finalizada'; toast('Inspeção finalizada. As ações seguem no plano de ação.', 'ok', 4500); aplicarModo();
+}
+function aplicarModo() {
+  const fin = insp.situacao === 'finalizada';
+  $('b-finalizar').innerHTML = fin ? SST.ic('lock-open') + '<span>Reabrir</span>' : SST.ic('circle-check') + '<span>Finalizar</span>';
+  $('b-finalizar').onclick = fin ? async () => { const { error } = await sb.from('inspecoes').update({ situacao: 'aberta' }).eq('id', insp.id); if (error) return toast(traduzErro(error), 'erro'); insp.situacao = 'aberta'; aplicarModo(); } : finalizar;
+  $('num').innerHTML = esc(insp.numero) + (fin ? ' <span class="marca-st ok" style="font-family:inherit">finalizada</span>' : ' <span class="marca-st aviso" style="font-family:inherit">em andamento</span>');
+  document.querySelectorAll('#b-apont, #b-elogio').forEach(b => b.hidden = fin || !podeEditar);
+  $('b-salvar').hidden = !podeEditar; $('b-finalizar').hidden = !podeEditar;
+}
+
+(async function () {
+  try { eu = await SST.exigirLogin(); } catch (e) { return; }
+  await SST.barra(eu, 'inspecao');
+  const id = SST.param('id');
+  const [a, g] = await Promise.all([
+    sb.from('inspecoes').select('*').eq('id', id).maybeSingle(),
+    sb.from('gestores').select('*').order('nome')
+  ]);
+  if (a.error || !a.data) { $('carregando').innerHTML = `<div class="vazio">${a.error ? esc(traduzErro(a.error)) : 'Inspeção não encontrada ou sem permissão.'}<br><br><a class="btn primario" href="inspecoes.html">Voltar</a></div>`; return; }
+  insp = a.data; gestores = g.data || [];
+  podeEditar = insp.responsavel === eu.id || eu.papel === 'admin';
+  const caminhos = insp.itens.flatMap(x => x.fotos || []);
+  if (caminhos.length) { const { data } = await sb.storage.from('inspecoes').createSignedUrls(caminhos, 3600); (data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; }); }
+  const un = (await SST.unidades()).find(u => u.sigla === insp.unidade) || {};
+  document.title = insp.numero + ' — Inspeção';
+  $('f-titulo').value = `${insp.nr} — ${insp.titulo}`; $('f-unidade').value = un.nome || insp.unidade;
+  $('f-data').value = insp.data; $('f-local').value = insp.local; $('f-obs').value = insp.observacoes;
+  $('cab-print-sub').textContent = `${insp.numero} · ${insp.nr} — ${insp.titulo} · ${un.nome || insp.unidade} · ${SST.dataBR(insp.data)}${insp.local ? ' · ' + insp.local : ''}`;
+  ['f-data', 'f-local', 'f-obs'].forEach(i => $(i).addEventListener('input', marcarSujo));
+  $('b-salvar').onclick = () => salvar();
+  $('b-imprimir').onclick = async () => { if (sujo) await salvar(true); window.print(); };
+  $('b-apont').onclick = () => { insp.itens.push({ id: SST.novoId(), tipo: 'avulso', texto: '', res: 'NC', acao: { id: SST.novoId(), oque: '', gestor_id: '', quem: '', prazo: '', status: 'pendente' }, fotos: [] }); marcarSujo(); desenharItens(); desenharResumo(); const l = $('itens').lastElementChild; l.scrollIntoView({ block: 'center' }); l.querySelector('[data-c=texto]').focus(); };
+  $('b-elogio').onclick = () => { insp.itens.push({ id: SST.novoId(), tipo: 'elogio', texto: '', res: '', fotos: [] }); marcarSujo(); desenharItens(); desenharResumo(); const l = $('itens').lastElementChild; l.scrollIntoView({ block: 'center' }); l.querySelector('[data-c=texto]').focus(); };
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); salvar(); } });
+  window.addEventListener('beforeunload', e => { if (sujo) { e.preventDefault(); e.returnValue = ''; } });
+  if (!gestores.some(g => g.ativo)) toast('Nenhum gestor cadastrado. Cadastre em Administração > Técnicos, gestores e unidades para escolher os responsáveis das ações.', 'erro', 7000);
+  desenharItens(); desenharResumo(); aplicarModo();
+  if (!podeEditar) document.body.classList.add('ro');
+  $('carregando').remove(); $('conteudo').hidden = false;
+})();
+</script>
+</body>
+</html>

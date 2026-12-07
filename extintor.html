@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Extintor — Sistema SST</title>
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
+<style>
+  .sst-main { max-width: 620px; }
+  .status { border-radius: 14px; padding: 22px 20px; color: #fff; text-align: center; margin-bottom: 14px; }
+  .status.ok { background: #0f8a2e; } .status.aviso { background: #c27c00; } .status.ruim { background: #c62828; } .status.neutro { background: #4b5563; }
+  .status svg { width: 46px; height: 46px; }
+  .status h1 { margin: 6px 0 2px; font-size: 26px; letter-spacing: .5px; }
+  .status p { margin: 0; font-size: 14px; opacity: .92; }
+  .info { padding: 4px 18px; }
+  .info div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid #eef0f3; font-size: 14px; }
+  .info div:last-child { border-bottom: 0; }
+  .info span { color: var(--cinza); }
+  .info b { text-align: right; }
+  .acoes-ext { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+  .acoes-ext .btn { justify-content: center; padding: 12px; }
+  .topo-pub { display: flex; align-items: center; gap: 10px; padding: 14px 0; }
+  .topo-pub img { height: 34px; }
+  .hist div { display: flex; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #f0f2f5; font-size: 13px; }
+  .hist div:last-child { border-bottom: 0; }
+  .hist small { color: var(--cinza); display: block; }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar" hidden></header>
+<main class="sst-main">
+  <div class="topo-pub" id="topo-pub"><img src="img/logo-db.png" alt="DB Agronegócios"><b style="color:var(--azul)">Controle de extintores</b></div>
+  <div id="conteudo"><div class="carregando" style="min-height:240px"><div><div class="giro"></div>Consultando…</div></div></div>
+</main>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script src="js/modulos.js"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST;
+const $ = id => document.getElementById(id);
+const fimMes = iso => { if (!iso) return null; const d = new Date(iso.slice(0, 7) + '-01T12:00:00'); d.setMonth(d.getMonth() + 1); d.setDate(0); return d.toISOString().slice(0, 10); };
+const ROT = { recarga: 'Recarga', inspecao: 'Inspeção visual', manutencao: 'Manutenção', teste_hidrostatico: 'Teste hidrostático', baixa: 'Baixa', reativacao: 'Reativado' };
+let e, eu = null, eventos = [];
+
+function situacao(x) {
+  if (!x.ativo) return { cls: 'neutro', ic: 'ban', t: 'FORA DE USO', s: 'Extintor baixado do controle.' };
+  if (!x.validade) return { cls: 'neutro', ic: 'circle-help', t: 'SEM DATA', s: 'A data da recarga não foi cadastrada.' };
+  const d = MOD.diasAte(fimMes(x.validade));
+  if (d < 0) return { cls: 'ruim', ic: 'circle-x', t: 'VENCIDO', s: `Recarga venceu em ${MOD.mesAno(x.validade)}. Não confie neste extintor.` };
+  if (x.teste_hidro && MOD.diasAte(fimMes(x.teste_hidro)) < 0) return { cls: 'ruim', ic: 'circle-x', t: 'TESTE VENCIDO', s: `Teste hidrostático venceu em ${x.teste_hidro.slice(0, 4)}.` };
+  if (d <= 30) return { cls: 'aviso', ic: 'triangle-alert', t: 'VENCE EM BREVE', s: `Válido até ${MOD.mesAno(x.validade)} (${d} dia(s)).` };
+  return { cls: 'ok', ic: 'circle-check', t: 'VÁLIDO', s: `Válido até ${MOD.mesAno(x.validade)}.` };
+}
+function desenhar() {
+  const st = situacao(e);
+  document.title = `${e.codigo} — ${st.t}`;
+  $('conteudo').innerHTML = `
+    <div class="status ${st.cls}">${SST.ic(st.ic)}<h1>${st.t}</h1><p>${esc(st.s)}</p></div>
+    <div class="sst-card info">
+      <div><span>Extintor</span><b>${esc(e.codigo)}</b></div>
+      <div><span>Tipo</span><b>${esc(e.tipo || '—')}${e.capacidade ? ' · ' + esc(e.capacidade) : ''}</b></div>
+      <div><span>Unidade</span><b>${esc(e.unidade_nome || e.unidade || '—')}</b></div>
+      <div><span>Local</span><b>${esc(e.local || '—')}</b></div>
+      <div><span>Última recarga</span><b>${MOD.mesAno(e.recarga) || '—'}</b></div>
+      <div><span>Válido até</span><b>${MOD.mesAno(e.validade) || '—'}</b></div>
+      <div><span>Próximo teste hidrostático</span><b>${e.teste_hidro ? e.teste_hidro.slice(0, 4) : '—'}</b></div>
+      <div><span>Última inspeção visual</span><b>${SST.dataBR(e.ultima_inspecao) || '—'}</b></div>
+    </div>
+    ${eu ? `<div class="acoes-ext">
+      <button class="btn verde" type="button" id="b-insp">${SST.ic('circle-check')}<span>Inspeção OK</span></button>
+      <button class="btn primario" type="button" id="b-rec">${SST.ic('refresh-cw')}<span>Registrar recarga</span></button>
+      <button class="btn" type="button" id="b-hidro">${SST.ic('gauge')}<span>Teste hidrostático</span></button>
+      <a class="btn" href="extintores.html?editar=${e.id}">${SST.ic('pencil')}<span>Editar dados</span></a>
+      <button class="btn ${e.ativo ? 'perigo' : ''}" type="button" id="b-baixa" style="grid-column:1/-1">${e.ativo ? SST.ic('ban') + '<span>Dar baixa (fora de uso)</span>' : SST.ic('rotate-ccw') + '<span>Reativar</span>'}</button>
+    </div>
+    <div class="secao-t">Histórico</div>
+    <div class="sst-card hist">${eventos.map(v => `<div><span style="flex:1"><b>${ROT[v.tipo]}</b>${v.validade ? ` · válido até ${v.tipo === 'teste_hidrostatico' ? v.validade.slice(0, 4) : MOD.mesAno(v.validade)}` : ''}${v.obs ? `<small>${esc(v.obs)}</small>` : ''}</span><span style="text-align:right;color:var(--cinza);font-size:12px">${v.tipo === 'recarga' ? MOD.mesAno(v.data) : SST.dataBR(v.data)}<small>${esc(v.criado_por_nome || '')}</small></span></div>`).join('') || '<div style="color:var(--cinza)">Sem registros ainda.</div>'}</div>`
+    : `<p style="font-size:12.5px;color:var(--cinza);text-align:center;margin-top:16px">Técnico de segurança? <a href="index.html">Entre no sistema</a> para registrar recarga ou inspeção.</p>`}`;
+  if (!eu) return;
+  $('b-insp').onclick = () => evento('inspecao');
+  $('b-rec').onclick = () => evento('recarga');
+  $('b-hidro').onclick = () => evento('teste_hidrostatico');
+  $('b-baixa').onclick = () => evento(e.ativo ? 'baixa' : 'reativacao');
+}
+async function evento(tipo) {
+  const hoje = SST.hojeISO();
+  let linha = { extintor_id: e.id, tipo, data: hoje };
+  if (tipo === 'recarga') {
+    const v = await MOD.janela({ titulo: 'Recarga — ' + e.codigo, valores: { recarga: MOD.mesAno(hoje), validade: MOD.mesAno(`${+hoje.slice(0, 4) + 1}-${hoje.slice(5, 7)}-01`) },
+      campos: [{ k: 'recarga', rot: 'Mês/ano da recarga', ob: true }, { k: 'validade', rot: 'Válido até (mês/ano)', ob: true }, { k: 'obs', rot: 'Empresa / nota fiscal', inteiro: true }],
+      validar: o => (!MOD.isoMesAno(o.recarga) || !MOD.isoMesAno(o.validade)) && 'Use o formato MM/AAAA.' });
+    if (!v) return;
+    linha = { ...linha, data: MOD.isoMesAno(v.recarga), validade: MOD.isoMesAno(v.validade), obs: v.obs };
+  } else if (tipo === 'teste_hidrostatico') {
+    const v = await MOD.janela({ titulo: 'Teste hidrostático — ' + e.codigo, valores: { data: SST.hojeBR(), prox: String(+hoje.slice(0, 4) + 5) },
+      campos: [{ k: 'data', rot: 'Data do teste', ob: true }, { k: 'prox', rot: 'Próximo teste (ano)', ob: true }, { k: 'obs', rot: 'Empresa / laudo', inteiro: true }],
+      validar: o => (!SST.dataISO(o.data) || !/^\d{4}$/.test(o.prox)) && 'Confira a data e o ano.' });
+    if (!v) return;
+    linha = { ...linha, data: SST.dataISO(v.data), validade: v.prox + '-12-01', obs: v.obs };
+  } else {
+    const txt = { inspecao: 'Registrar inspeção visual OK (lacre, manômetro, sinalização e acesso)?', baixa: 'Dar baixa neste extintor? Ele sai do controle de vencimentos.', reativacao: 'Reativar este extintor?' }[tipo];
+    const obs = prompt(txt + '\n\nObservação (opcional):', '');
+    if (obs === null) return;
+    linha.obs = obs;
+  }
+  const { error } = await sb.from('extintor_eventos').insert(linha);
+  if (error) return toast(traduzErro(error), 'erro');
+  toast('Registrado.', 'ok'); await carregar(); desenhar();
+}
+async function carregar() {
+  const id = SST.param('id');
+  if (eu) {
+    const [a, b] = await Promise.all([
+      sb.from('extintores').select('*, unidades(nome)').eq('id', id).maybeSingle(),
+      sb.from('extintor_eventos').select('*').eq('extintor_id', id).order('data', { ascending: false }).order('criado_em', { ascending: false })
+    ]);
+    if (a.error) throw a.error;
+    if (!a.data) { e = null; return; }
+    eventos = b.data || [];
+    e = { ...a.data, unidade_nome: (a.data.unidades || {}).nome, ultima_inspecao: (eventos.find(v => v.tipo === 'inspecao') || {}).data };
+  } else {
+    const { data, error } = await sb.rpc('extintor_publico', { p_id: id });
+    if (error) throw error;
+    e = data ? { ...data, unidade_nome: data.unidade } : null;
+  }
+}
+(async function () {
+  try {
+    const s = await SST.sessao();
+    if (s) { eu = await SST.perfilAtual().catch(() => null); if (eu && eu.situacao !== 'ativo') eu = null; }
+  } catch (x) { eu = null; }
+  if (eu) { $('sst-appbar').hidden = false; $('topo-pub').hidden = true; await SST.barra(eu, 'extintores'); }
+  try { await carregar(); } catch (x) { $('conteudo').innerHTML = `<div class="vazio">${esc(traduzErro(x))}</div>`; return; }
+  if (!e) { $('conteudo').innerHTML = '<div class="vazio">Extintor não encontrado. A etiqueta pode estar desatualizada.</div>'; return; }
+  desenhar();
+})();
+</script>
+</body>
+</html>

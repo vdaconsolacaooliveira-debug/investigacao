@@ -6,6 +6,7 @@
 <title>Configurações — Sistema SST</title>
 <link rel="icon" href="img/favicon.png">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
 <style>
   .grupos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   @media (max-width: 900px) { .grupos { grid-template-columns: 1fr; } }
@@ -75,6 +76,12 @@
     <button class="btn primario" id="b-grupo" type="button"><i data-ic="plus"></i><span>Novo grupo</span></button>
   </div>
   <div class="grupos" id="grupos"><div class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div></div>
+
+  <div class="secao-cfg" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+    <div><h2>Checklists de inspeção</h2><p>Itens verificados em cada inspeção de NR. Mudanças valem para as próximas inspeções; as já feitas não mudam.</p></div>
+    <button class="btn primario" type="button" id="ck-novo">+ Novo checklist</button>
+  </div>
+  <div id="checklists"><div class="carregando" style="min-height:120px"><div><div class="giro"></div>Carregando…</div></div></div>
 </main>
 
 <script src="js/vendor/supabase.js"></script>
@@ -295,11 +302,88 @@ async function acaoLista(b) {
   } catch (e) { toast(traduzErro(e), 'erro'); carregarListas(); }
 }
 
+
+// ── Checklists de inspeção ────────────────────────────────────────
+let ckModelos = [], ckItens = [];
+async function carregarChecklists() {
+  const [m, i] = await Promise.all([sb.from('checklist_modelos').select('*').order('ordem'), sb.from('checklist_itens').select('*').order('ordem')]);
+  if (m.error || i.error) throw (m.error || i.error);
+  ckModelos = m.data; ckItens = i.data; desenharChecklists();
+}
+function desenharChecklists() {
+  const el = document.getElementById('checklists');
+  el.innerHTML = ckModelos.map(m => {
+    const its = ckItens.filter(i => i.modelo_id === m.id && i.ativo);
+    return `<details class="sst-card" data-m="${m.id}" style="margin-bottom:10px;${m.ativo ? '' : 'opacity:.55'}">
+      <summary style="padding:12px 16px;cursor:pointer;display:flex;gap:10px;align-items:center"><b style="color:var(--azul)">${esc(m.nr)}</b><span style="flex:1">${esc(m.titulo)}</span><span style="font-size:12px;color:var(--cinza)">${its.length} itens${m.ativo ? '' : ' · desativado'}</span></summary>
+      <div style="padding:0 16px 14px">
+        <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+          <input data-c="nr" value="${esc(m.nr)}" style="width:110px;padding:7px 9px;border:1px solid #cfd5dd;border-radius:6px;font:inherit;font-size:13px">
+          <input data-c="titulo" value="${esc(m.titulo)}" style="flex:1;min-width:220px;padding:7px 9px;border:1px solid #cfd5dd;border-radius:6px;font:inherit;font-size:13px">
+          <button class="btn pequeno ${m.ativo ? 'perigo' : ''}" data-op="ativo">${m.ativo ? 'Desativar checklist' : 'Reativar'}</button>
+        </div>
+        ${its.map((i, n) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px" data-i="${i.id}"><span style="width:22px;font-size:12px;color:var(--cinza);text-align:right">${n + 1}</span>
+          <input data-ci="texto" value="${esc(i.texto)}" style="flex:1;padding:6px 8px;border:1px solid transparent;border-radius:5px;font:inherit;font-size:13px;background:#f8f9fb">
+          <button class="btn pequeno" data-op="sobe" title="Subir" ${n ? '' : 'disabled'}>${SST.ic('chevron-up', 13)}</button>
+          <button class="btn pequeno" data-op="desce" title="Descer" ${n < its.length - 1 ? '' : 'disabled'}>${SST.ic('chevron-down', 13)}</button>
+          <button class="btn pequeno perigo" data-op="rem" title="Remover">${SST.ic('trash-2', 13)}</button></div>`).join('')}
+        <div style="display:flex;gap:6px;margin-top:8px"><input data-novo placeholder="Novo item do checklist" style="flex:1;padding:7px 9px;border:1px solid #cfd5dd;border-radius:6px;font:inherit;font-size:13px"><button class="btn pequeno" data-op="add">Incluir</button></div>
+      </div></details>`;
+  }).join('') || '<div class="sst-card vazio-p">Nenhum checklist.</div>';
+  el.querySelectorAll('details').forEach(d => {
+    const m = ckModelos.find(x => x.id === d.dataset.m);
+    d.querySelectorAll('[data-c]').forEach(inp => inp.onchange = async () => {
+      const v = inp.value.trim(); if (!v) { inp.value = m[inp.dataset.c]; return; }
+      const { error } = await sb.from('checklist_modelos').update({ [inp.dataset.c]: v }).eq('id', m.id);
+      if (error) return toast(traduzErro(error), 'erro');
+      m[inp.dataset.c] = v; toast('Checklist atualizado.', 'ok'); const aberto = d.open; desenharChecklists(); document.querySelector(`details[data-m="${m.id}"]`).open = aberto;
+    });
+    d.querySelectorAll('[data-ci]').forEach(inp => inp.onchange = async () => {
+      const it = ckItens.find(x => x.id === inp.closest('[data-i]').dataset.i), v = inp.value.trim();
+      if (!v) { inp.value = it.texto; return; }
+      const { error } = await sb.from('checklist_itens').update({ texto: v }).eq('id', it.id);
+      if (error) return toast(traduzErro(error), 'erro');
+      it.texto = v; toast('Item atualizado.', 'ok');
+    });
+    const novo = d.querySelector('[data-novo]');
+    novo.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); d.querySelector('[data-op=add]').click(); } };
+    d.querySelectorAll('[data-op]').forEach(b => b.onclick = async e => {
+      e.preventDefault();
+      const its = ckItens.filter(i => i.modelo_id === m.id && i.ativo);
+      const it = b.closest('[data-i]') && ckItens.find(x => x.id === b.closest('[data-i]').dataset.i);
+      try {
+        if (b.dataset.op === 'ativo') { const { error } = await sb.from('checklist_modelos').update({ ativo: !m.ativo }).eq('id', m.id); if (error) throw error; m.ativo = !m.ativo; }
+        if (b.dataset.op === 'add') {
+          const t = novo.value.trim(); if (!t) return novo.focus();
+          const ordem = its.length ? Math.max(...its.map(x => x.ordem)) + 1 : 0;
+          const { data, error } = await sb.from('checklist_itens').insert({ modelo_id: m.id, texto: t, ordem }).select().single(); if (error) throw error;
+          ckItens.push(data);
+        }
+        if (b.dataset.op === 'rem') { if (!confirm('Remover este item do checklist?')) return; const { error } = await sb.from('checklist_itens').update({ ativo: false }).eq('id', it.id); if (error) throw error; it.ativo = false; }
+        if (b.dataset.op === 'sobe' || b.dataset.op === 'desce') {
+          const idx = its.indexOf(it), outro = its[idx + (b.dataset.op === 'sobe' ? -1 : 1)];
+          its.forEach((x, n) => x.ordem = n);
+          [it.ordem, outro.ordem] = [outro.ordem, it.ordem];
+          for (const x of [it, outro]) { const { error } = await sb.from('checklist_itens').update({ ordem: x.ordem }).eq('id', x.id); if (error) throw error; }
+          ckItens.sort((a, b) => a.ordem - b.ordem);
+        }
+        desenharChecklists(); const dd = document.querySelector(`details[data-m="${m.id}"]`); dd.open = true; if (b.dataset.op === 'add') dd.querySelector('[data-novo]').focus();
+      } catch (er) { toast(traduzErro(er), 'erro'); }
+    });
+  });
+}
+document.getElementById('ck-novo').onclick = async () => {
+  const nr = prompt('NR do novo checklist (ex.: NR-35):'); if (!nr || !nr.trim()) return;
+  const titulo = prompt('Título (ex.: Trabalho em altura):'); if (!titulo || !titulo.trim()) return;
+  const { data, error } = await sb.from('checklist_modelos').insert({ nr: nr.trim().toUpperCase(), titulo: titulo.trim(), ordem: ckModelos.length }).select().single();
+  if (error) return toast(traduzErro(error), 'erro');
+  ckModelos.push(data); desenharChecklists(); const d = document.querySelector(`details[data-m="${data.id}"]`); d.open = true; d.querySelector('[data-novo]').focus();
+};
 (async function () {
   let eu;
   try { eu = await SST.exigirLogin({ admin: true }); } catch (e) { return; }
   await SST.barra(eu, 'config');
-  try { await Promise.all([carregarListas(), carregar()]); } catch (e) { toast(traduzErro(e), 'erro'); }
+  try { await Promise.all([carregarListas(), carregar(), carregarChecklists()]); } catch (e) { toast(traduzErro(e), 'erro'); }
 })();
 </script>
 </body>

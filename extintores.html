@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Extintores — Sistema SST</title>
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
+<style>
+  .sst-main { max-width: 1280px; }
+  #etiquetas { display: none; }
+  .etq { border: 1.5px solid #111; border-radius: 8px; padding: 8px; display: flex; gap: 8px; align-items: center; break-inside: avoid; height: 41mm; box-sizing: border-box; }
+  .etq svg { width: 30mm; height: 30mm; flex-shrink: 0; }
+  .etq .t { font-family: Arial, sans-serif; line-height: 1.25; min-width: 0; }
+  .etq .t b { display: block; font-size: 15px; letter-spacing: .3px; }
+  .etq .t span { display: block; font-size: 10.5px; color: #333; }
+  .etq .t small { display: block; font-size: 9px; color: #555; margin-top: 4px; }
+  .etq .t .faixa { display: inline-block; background: #c62828; color: #fff; font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 3px; display: inline-block; margin-bottom: 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @media print {
+    body.imprimindo-etq .sst-main > *:not(#etiquetas) { display: none !important; }
+    body.imprimindo-etq #etiquetas { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+    @page { size: A4; margin: 10mm; }
+  }
+  #leitor video { width: 100%; border-radius: 8px; background: #000; max-height: 60vh; }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+<main class="sst-main">
+  <div class="sst-titulo">
+    <div><h1>Extintores</h1><p>Validade da recarga e do teste hidrostático. Cada extintor tem uma etiqueta com QR code: ao apontar o celular, aparece se está válido.</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" type="button" id="b-ler"><i data-ic="scan-qr-code"></i><span>Ler QR code</span></button>
+      <button class="btn primario" type="button" id="b-novo"><i data-ic="plus"></i><span>Novo extintor</span></button>
+    </div>
+  </div>
+  <div id="carregando" class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div>
+  <div id="corpo" hidden>
+    <div class="kpis-m" id="kpis"></div>
+    <div class="barra-acoes">
+      <input type="search" id="busca" placeholder="Buscar código, local ou tipo">
+      <select id="f-unidade"><option value="">Todas as unidades</option></select>
+      <select id="f-sit"><option value="">Todos os ativos</option><option value="vencido">Recarga vencida</option><option value="vencer">Vencem em 30 dias</option><option value="hidro">Teste hidrostático vencido</option><option value="sem">Sem data</option><option value="baixados">Baixados</option></select>
+      <span class="esp"></span>
+      <button class="btn" type="button" id="b-csv"><i data-ic="download"></i><span>Exportar</span></button>
+      <button class="btn" type="button" id="b-lote"><i data-ic="upload"></i><span>Cadastro em lote</span></button>
+      <button class="btn" type="button" id="b-etq"><i data-ic="qr-code"></i><span>Imprimir etiquetas</span></button>
+    </div>
+    <div class="sst-card"><div class="tabela-wrap" id="tabela"></div></div>
+    <p style="font-size:12px;color:var(--cinza)">Marque os extintores para imprimir as etiquetas (3 por linha numa folha A4; serve papel adesivo). Sem nenhum marcado, imprime todos os da lista filtrada.</p>
+  </div>
+  <div id="etiquetas"></div>
+</main>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/qrcode.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script src="js/modulos.js"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST;
+const $ = id => document.getElementById(id);
+const TIPOS = ['Água (AP)', 'Pó químico BC', 'Pó químico ABC', 'CO2', 'Espuma mecânica', 'Classe K', 'Carreta pó químico', 'Carreta água'];
+let eu, admin, exts = [], unidades = [];
+
+async function carregar() {
+  const [a, b] = await Promise.all([sb.from('extintores').select('*').order('codigo'), sb.from('unidades').select('*').eq('ativa', true).order('ordem')]);
+  if (a.error || b.error) throw (a.error || b.error);
+  exts = a.data; unidades = b.data;
+}
+const unNome = s => (unidades.find(u => u.sigla === s) || {}).nome || s;
+const fimMes = iso => { if (!iso) return null; const d = new Date(iso.slice(0, 7) + '-01T12:00:00'); d.setMonth(d.getMonth() + 1); d.setDate(0); return d.toISOString().slice(0, 10); };
+function situacao(e) {
+  if (!e.ativo) return { k: 'baixado', cls: 'neutro', txt: 'baixado' };
+  if (!e.validade) return { k: 'sem', cls: 'neutro', txt: 'sem data de recarga' };
+  const p = MOD.prazo(fimMes(e.validade), 30);
+  const hidro = e.teste_hidro && MOD.diasAte(fimMes(e.teste_hidro)) < 0;
+  if (p.cls === 'ruim') return { k: 'vencido', cls: 'ruim', txt: 'recarga vencida' };
+  if (hidro) return { k: 'hidro', cls: 'ruim', txt: 'teste hidrostático vencido' };
+  if (p.cls === 'aviso') return { k: 'vencer', cls: 'aviso', txt: p.txt };
+  return { k: 'ok', cls: 'ok', txt: 'válido' };
+}
+const urlQR = e => new URL('extintor.html?id=' + e.id, location.href).href;
+function qrSvg(texto) { const q = qrcode(0, 'M'); q.addData(texto); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
+
+function filtrados() {
+  const termos = MOD.norm($('busca').value).split(/\s+/).filter(Boolean), un = $('f-unidade').value, sit = $('f-sit').value;
+  return exts.filter(e => (sit === 'baixados' ? !e.ativo : e.ativo) && (!un || e.unidade === un) && (!sit || sit === 'baixados' || situacao(e).k === sit)
+    && termos.every(t => MOD.norm([e.codigo, e.local, e.tipo, e.capacidade, e.numero_serie].join(' ')).includes(t)));
+}
+function desenhar() {
+  const at = exts.filter(e => e.ativo), s = at.map(situacao);
+  const k = (v, r, sub, cls = '') => `<div class="sst-card kpi-m ${cls}"><div class="v">${v}</div><div class="r">${r}</div><div class="s">${sub}</div></div>`;
+  const n = x => s.filter(y => y.k === x).length;
+  $('kpis').innerHTML = k(at.length, 'Extintores ativos', `${unidades.filter(u => at.some(e => e.unidade === u.sigla)).length} unidade(s)`) +
+    k(n('ok'), 'Válidos', 'recarga e teste em dia', 'ok-kpi') +
+    k(n('vencer'), 'Vencem em 30 dias', 'programar a recarga', n('vencer') ? 'aviso-kpi' : '') +
+    k(n('vencido') + n('hidro'), 'Vencidos', `${n('vencido')} recarga · ${n('hidro')} teste hidrostático`, n('vencido') + n('hidro') ? 'alerta-kpi' : '') +
+    k(n('sem'), 'Sem data', 'cadastrar a última recarga', n('sem') ? 'aviso-kpi' : '');
+  const l = filtrados();
+  $('tabela').innerHTML = l.length ? `<table class="tabela"><thead><tr><th style="width:30px"><input type="checkbox" id="todos"></th><th>Código</th><th>Unidade / local</th><th>Tipo</th><th>Recarga</th><th>Validade</th><th>Teste hidrostático</th><th>Situação</th><th></th></tr></thead><tbody>
+    ${l.map(e => { const st = situacao(e); return `<tr data-e="${e.id}"><td><input type="checkbox" data-sel="${e.id}"></td>
+      <td class="num">${esc(e.codigo)}</td><td>${esc(unNome(e.unidade))}<span class="sub">${esc(e.local || '—')}</span></td>
+      <td>${esc(e.tipo || '—')}<span class="sub">${esc(e.capacidade || '')}</span></td>
+      <td>${MOD.mesAno(e.recarga) || '—'}</td><td>${MOD.mesAno(e.validade) || '—'}</td><td>${e.teste_hidro ? e.teste_hidro.slice(0, 4) : '—'}</td>
+      <td><span class="marca-st ${st.cls}">${st.txt}</span></td>
+      <td><div class="linha-acoes"><button class="btn pequeno" data-op="recarga" title="Registrar recarga">${SST.ic('refresh-cw', 14)}<span>Recarga</span></button><button class="btn pequeno" data-op="qr" title="Etiqueta">${SST.ic('qr-code', 14)}</button></div></td></tr>`; }).join('')}</tbody></table>`
+    : '<div class="vazio-p">Nenhum extintor neste filtro.</div>';
+  const todos = $('todos'); if (todos) todos.onchange = () => document.querySelectorAll('[data-sel]').forEach(i => i.checked = todos.checked);
+  $('tabela').querySelectorAll('tr[data-e]').forEach(tr => tr.onclick = ev => {
+    if (ev.target.closest('input')) return;
+    const e = exts.find(x => x.id === tr.dataset.e), op = ev.target.closest('[data-op]');
+    if (op && op.dataset.op === 'recarga') return registrarRecarga(e);
+    if (op && op.dataset.op === 'qr') return imprimirEtiquetas([e]);
+    location.href = 'extintor.html?id=' + e.id;
+  });
+}
+
+function proximoCodigo(un) {
+  const nums = exts.filter(e => e.codigo.startsWith(`EXT-${un}-`)).map(e => +(e.codigo.split('-')[2] || 0));
+  return `EXT-${un}-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0')}`;
+}
+async function editar(e) {
+  const un0 = e ? e.unidade : ($('f-unidade').value || (unidades[0] || {}).sigla);
+  const v = await MOD.janela({ titulo: e ? 'Editar extintor ' + e.codigo : 'Novo extintor',
+    valores: e ? { ...e, recarga: MOD.mesAno(e.recarga), validade: MOD.mesAno(e.validade), teste_hidro: e.teste_hidro ? e.teste_hidro.slice(0, 4) : '' } : { unidade: un0, codigo: proximoCodigo(un0), tipo: 'Pó químico ABC', capacidade: '6 kg' },
+    campos: [
+      { k: 'unidade', rot: 'Unidade', tipo: 'select', op: unidades.map(u => [u.sigla, u.nome]) },
+      { k: 'codigo', rot: 'Código', ob: true, dica: 'O número pintado ou etiquetado no extintor.' },
+      { k: 'local', rot: 'Local', inteiro: true, attrs: 'placeholder="Ex.: Galpão de máquinas — pilar 3"' },
+      { k: 'tipo', rot: 'Tipo / agente', tipo: 'select', op: TIPOS },
+      { k: 'capacidade', rot: 'Capacidade', attrs: 'placeholder="Ex.: 6 kg, 10 L"' },
+      { k: 'recarga', rot: 'Última recarga (mês/ano)', attrs: 'placeholder="MM/AAAA"', dica: 'Está na etiqueta da empresa que recarregou.' },
+      { k: 'validade', rot: 'Validade da recarga (mês/ano)', attrs: 'placeholder="MM/AAAA"', dica: 'Em branco: 12 meses após a recarga.' },
+      { k: 'teste_hidro', rot: 'Próximo teste hidrostático (ano)', attrs: 'placeholder="AAAA" maxlength="4" inputmode="numeric"' },
+      { k: 'fabricante', rot: 'Fabricante' },
+      { k: 'numero_serie', rot: 'Nº de série / selo do Inmetro' },
+      { k: 'obs', rot: 'Observação', inteiro: true }
+    ],
+    aoAbrir: d => { if (!e) d.querySelector('#j-unidade').onchange = ev => d.querySelector('#j-codigo').value = proximoCodigo(ev.target.value); },
+    validar: o => {
+      if (o.recarga && !MOD.isoMesAno(o.recarga)) return 'Mês/ano da recarga inválido (use MM/AAAA).';
+      if (o.validade && !MOD.isoMesAno(o.validade)) return 'Mês/ano da validade inválido (use MM/AAAA).';
+      if (o.teste_hidro && !/^\d{4}$/.test(o.teste_hidro)) return 'Ano do teste hidrostático inválido.';
+      if (exts.some(x => x.codigo === o.codigo.toUpperCase() && (!e || x.id !== e.id))) return 'Já existe um extintor com esse código.';
+    }
+  });
+  if (!v) return;
+  const rec = MOD.isoMesAno(v.recarga);
+  const val = MOD.isoMesAno(v.validade) || (rec ? MOD.isoMesAno(`${rec.slice(5, 7)}/${+rec.slice(0, 4) + 1}`) : null);
+  const linha = { unidade: v.unidade, codigo: v.codigo, local: v.local, tipo: v.tipo, capacidade: v.capacidade, recarga: rec, validade: val,
+    teste_hidro: v.teste_hidro ? v.teste_hidro + '-12-01' : null, fabricante: v.fabricante, numero_serie: v.numero_serie, obs: v.obs };
+  const { data, error } = e ? await sb.from('extintores').update(linha).eq('id', e.id).select().single() : await sb.from('extintores').insert(linha).select().single();
+  if (error) return toast(traduzErro(error), 'erro');
+  if (e) Object.assign(e, data); else exts.push(data);
+  exts.sort((a, b) => a.codigo.localeCompare(b.codigo));
+  toast('Extintor salvo.', 'ok'); desenhar();
+}
+async function registrarRecarga(e) {
+  const hoje = SST.hojeISO();
+  const v = await MOD.janela({ titulo: 'Recarga — ' + e.codigo, valores: { recarga: MOD.mesAno(hoje), validade: MOD.mesAno(`${+hoje.slice(0, 4) + 1}-${hoje.slice(5, 7)}-01`) },
+    campos: [
+      { k: 'recarga', rot: 'Mês/ano da recarga', ob: true, attrs: 'placeholder="MM/AAAA"' },
+      { k: 'validade', rot: 'Válido até (mês/ano)', ob: true, attrs: 'placeholder="MM/AAAA"' },
+      { k: 'obs', rot: 'Empresa / nota fiscal', inteiro: true }
+    ],
+    html: '<p style="font-size:12px;color:var(--cinza);margin:0">Copie da etiqueta que a empresa de recarga colou no extintor.</p>',
+    validar: o => (!MOD.isoMesAno(o.recarga) || !MOD.isoMesAno(o.validade)) && 'Use o formato MM/AAAA.' });
+  if (!v) return;
+  const { error } = await sb.from('extintor_eventos').insert({ extintor_id: e.id, tipo: 'recarga', data: MOD.isoMesAno(v.recarga), validade: MOD.isoMesAno(v.validade), obs: v.obs });
+  if (error) return toast(traduzErro(error), 'erro');
+  e.recarga = MOD.isoMesAno(v.recarga); e.validade = MOD.isoMesAno(v.validade);
+  toast(`Recarga do ${e.codigo} registrada.`, 'ok'); desenhar();
+}
+async function lote() {
+  const v = await MOD.janela({ titulo: 'Cadastro em lote', largo: true, botao: 'Cadastrar',
+    valores: { unidade: $('f-unidade').value || (unidades[0] || {}).sigla },
+    campos: [
+      { k: 'unidade', rot: 'Unidade', tipo: 'select', op: unidades.map(u => [u.sigla, u.nome]) },
+      { k: 'txt', rot: 'Cole as linhas da planilha', tipo: 'textarea', inteiro: true, attrs: 'rows="12" style="font-family:Consolas,monospace;font-size:12px"' }
+    ],
+    html: `<div class="alerta info" style="margin-top:4px">Um extintor por linha, nesta ordem (copie as colunas do Excel): <b>Código · Local · Tipo · Capacidade · Recarga (MM/AAAA) · Validade (MM/AAAA, opcional) · Próximo teste hidrostático (ano, opcional)</b>.<br>Código já cadastrado é atualizado, não duplicado.</div>` });
+  if (!v || !v.txt) return;
+  let novos = 0, atual = 0; const erros = [];
+  for (const l of v.txt.split(/\r?\n/).map(x => x.split(/\t|;/).map(y => y.trim())).filter(x => x[0])) {
+    const [codigo, local = '', tipo = '', capacidade = '', rec = '', val = '', hidro = ''] = l;
+    const r = MOD.isoMesAno(rec), vv = MOD.isoMesAno(val) || (r ? MOD.isoMesAno(`${r.slice(5, 7)}/${+r.slice(0, 4) + 1}`) : null);
+    const linha = { unidade: v.unidade, codigo: codigo.toUpperCase(), local, tipo, capacidade, recarga: r, validade: vv, teste_hidro: /^\d{4}$/.test(hidro) ? hidro + '-12-01' : null };
+    const ex = exts.find(x => x.codigo === linha.codigo);
+    const res = ex ? await sb.from('extintores').update(linha).eq('id', ex.id) : await sb.from('extintores').insert(linha);
+    if (res.error) erros.push(codigo + ': ' + traduzErro(res.error)); else ex ? atual++ : novos++;
+  }
+  await carregar(); desenhar();
+  toast(`${novos} cadastrado(s), ${atual} atualizado(s)${erros.length ? `, ${erros.length} com erro: ${erros.slice(0, 2).join('; ')}` : ''}.`, erros.length ? 'erro' : 'ok', 7000);
+}
+function imprimirEtiquetas(lista) {
+  const marcados = [...document.querySelectorAll('[data-sel]:checked')].map(i => i.dataset.sel);
+  const l = lista || (marcados.length ? exts.filter(e => marcados.includes(e.id)) : filtrados());
+  if (!l.length) return toast('Nenhum extintor para imprimir.', 'erro');
+  $('etiquetas').innerHTML = l.map(e => `<div class="etq">${qrSvg(urlQR(e))}<div class="t"><span class="faixa">EXTINTOR</span><b>${esc(e.codigo)}</b>
+    <span>${esc(e.tipo)}${e.capacidade ? ' · ' + esc(e.capacidade) : ''}</span><span>${esc(unNome(e.unidade))}</span><span>${esc(e.local || '')}</span>
+    <small>Aponte a câmera do celular para ver a validade</small></div></div>`).join('');
+  document.body.classList.add('imprimindo-etq');
+  setTimeout(() => { window.print(); document.body.classList.remove('imprimindo-etq'); }, 150);
+}
+async function lerQR() {
+  if (!('BarcodeDetector' in window)) {
+    return MOD.janela({ titulo: 'Ler QR code', campos: [], botao: 'Entendi', html: '<p style="font-size:13.5px">Abra a <b>câmera do celular</b> e aponte para a etiqueta do extintor. O celular mostra um link; toque nele para abrir a situação do extintor.</p><p style="font-size:12.5px;color:var(--cinza)">Este navegador não lê QR code direto pela página. No Chrome do Android a leitura funciona aqui mesmo.</p>' });
+  }
+  const d = document.createElement('dialog'); d.className = 'dlg';
+  d.innerHTML = `<form method="dialog"><div class="dlg-cab"><h3>Aponte para o QR code</h3><button value="x">${SST.ic('x', 18)}</button></div><div class="dlg-corpo" id="leitor"><video playsinline muted></video></div></form>`;
+  document.body.appendChild(d); d.showModal();
+  let stream;
+  const parar = () => { if (stream) stream.getTracks().forEach(t => t.stop()); d.close(); d.remove(); };
+  d.addEventListener('close', parar);
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const v = d.querySelector('video'); v.srcObject = stream; await v.play();
+    const det = new BarcodeDetector({ formats: ['qr_code'] });
+    const loop = async () => {
+      if (!d.open) return;
+      const r = await det.detect(v).catch(() => []);
+      const t = r[0] && r[0].rawValue;
+      if (t && /extintor\.html\?id=/.test(t)) { parar(); location.href = t; return; }
+      requestAnimationFrame(loop);
+    };
+    loop();
+  } catch (e) { parar(); toast('Não foi possível abrir a câmera: ' + (e.message || e), 'erro'); }
+}
+
+(async function () {
+  try { eu = await SST.exigirLogin(); } catch (e) { return; }
+  admin = eu.papel === 'admin';
+  await SST.barra(eu, 'extintores');
+  try { await carregar(); } catch (e) { $('carregando').innerHTML = `<div class="vazio">${esc(traduzErro(e))}</div>`; return; }
+  $('carregando').remove(); $('corpo').hidden = false;
+  $('f-unidade').insertAdjacentHTML('beforeend', unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join(''));
+  if (SST.param('unidade')) $('f-unidade').value = SST.param('unidade');
+  ['busca', 'f-unidade', 'f-sit'].forEach(id => $(id).addEventListener(id === 'busca' ? 'input' : 'change', desenhar));
+  $('b-novo').onclick = () => editar(); $('b-lote').onclick = lote; $('b-etq').onclick = () => imprimirEtiquetas(); $('b-ler').onclick = lerQR;
+  $('b-csv').onclick = () => MOD.csv(`extintores-${SST.hojeISO()}.csv`, ['Código', 'Unidade', 'Local', 'Tipo', 'Capacidade', 'Recarga', 'Validade', 'Teste hidrostático', 'Situação'],
+    filtrados().map(e => [e.codigo, unNome(e.unidade), e.local, e.tipo, e.capacidade, MOD.mesAno(e.recarga), MOD.mesAno(e.validade), e.teste_hidro ? e.teste_hidro.slice(0, 4) : '', situacao(e).txt]));
+  window.editarExtintor = editar;
+  desenhar();
+  const ed = SST.param('editar'); if (ed) { const e = exts.find(x => x.id === ed); if (e) editar(e); }
+})();
+</script>
+</body>
+</html>

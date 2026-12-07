@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inspeções — Sistema SST</title>
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
+<style>
+  .sst-main { max-width: 1280px; }
+  .por-gestor { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .por-gestor .sst-card { padding: 12px 14px; cursor: pointer; }
+  .por-gestor .sst-card.sel { border-color: var(--azul); box-shadow: 0 0 0 2px rgba(26,58,92,.15); }
+  .por-gestor b { color: var(--azul); }
+  .por-gestor .n { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .imp-cab { display: none; }
+  @media print { .imp-cab { display: block; margin-bottom: 10px; font-size: 13px; } .por-gestor { display: none; } table.tabela select { display: none; } }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+<main class="sst-main">
+  <div class="sst-titulo">
+    <div><h1>Inspeções de segurança</h1><p>Inspeções por NR com checklist. Toda não conformidade vira uma ação com responsável e prazo, separada das ações das NIATs.</p></div>
+    <button class="btn primario" type="button" id="b-nova"><i data-ic="clipboard-check"></i><span>Nova inspeção</span></button>
+  </div>
+  <div class="abas" id="abas">
+    <button data-aba="lista"><i data-ic="clipboard-list"></i>Inspeções</button>
+    <button data-aba="plano"><i data-ic="list-checks"></i>Plano de ação <span class="cont" id="cont-atr" hidden></span></button>
+  </div>
+  <div id="carregando" class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div>
+
+  <section class="aba" id="aba-lista" hidden>
+    <div class="kpis-m" id="kpis"></div>
+    <div class="barra-acoes">
+      <input type="search" id="l-busca" placeholder="Buscar número, NR, local">
+      <select id="l-unidade"><option value="">Todas as unidades</option></select>
+      <select id="l-nr"><option value="">Todas as NRs</option></select>
+      <select id="l-sit"><option value="">Todas</option><option value="aberta">Em andamento</option><option value="finalizada">Finalizadas</option></select>
+    </div>
+    <div class="sst-card"><div class="tabela-wrap" id="l-tabela"></div></div>
+  </section>
+
+  <section class="aba" id="aba-plano" hidden>
+    <div class="por-gestor" id="por-gestor"></div>
+    <div class="barra-acoes">
+      <input type="search" id="a-busca" placeholder="Buscar ação, item ou inspeção">
+      <select id="a-gestor"><option value="">Todos os responsáveis</option></select>
+      <select id="a-unidade"><option value="">Todas as unidades</option></select>
+      <select id="a-sit"><option value="abertas">Abertas (pendentes, em andamento, atrasadas)</option><option value="atrasada">Atrasadas</option><option value="concluida">Concluídas</option><option value="">Todas</option></select>
+      <span class="esp"></span>
+      <button class="btn" type="button" id="a-csv"><i data-ic="download"></i><span>Exportar</span></button>
+      <button class="btn" type="button" id="a-imp"><i data-ic="printer"></i><span>Imprimir para cobrar</span></button>
+    </div>
+    <div class="imp-cab" id="imp-cab"></div>
+    <div class="sst-card"><div class="tabela-wrap" id="a-tabela"></div></div>
+  </section>
+</main>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script src="js/modulos.js"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST;
+const $ = id => document.getElementById(id);
+let eu, insps = [], modelos = [], itensModelo = [], gestores = [], unidades = [];
+const COR = { concluida: 'ok', atrasada: 'ruim', andamento: 'info', pendente: 'aviso', cancelada: 'neutro' };
+
+async function carregar() {
+  const r = await Promise.all([
+    sb.from('inspecoes').select('*').order('data', { ascending: false }),
+    sb.from('checklist_modelos').select('*').eq('ativo', true).order('ordem'),
+    sb.from('checklist_itens').select('*').eq('ativo', true).order('ordem'),
+    sb.from('gestores').select('*').order('nome'),
+    sb.from('unidades').select('*').eq('ativa', true).order('ordem')
+  ]);
+  const err = r.find(x => x.error); if (err) throw err.error;
+  [insps, modelos, itensModelo, gestores, unidades] = r.map(x => x.data);
+}
+const unNome = s => (unidades.find(u => u.sigla === s) || {}).nome || s;
+function contar(i) {
+  const ch = i.itens.filter(x => (x.tipo || 'check') === 'check');
+  const c = ch.filter(x => x.res === 'C').length, nc = i.itens.filter(x => x.res === 'NC').length, ncCh = ch.filter(x => x.res === 'NC').length;
+  return { c, nc, total: ch.length, resp: ch.filter(x => x.res).length, pct: c + ncCh ? Math.round(100 * c / (c + ncCh)) : null, el: i.itens.filter(x => x.tipo === 'elogio').length };
+}
+function acoes() {
+  return insps.flatMap(i => i.itens.filter(x => x.res === 'NC' && x.acao && (x.acao.oque || x.acao.gestor_id)).map(x => {
+    const a = { ...x.acao, insp: i, item: x };
+    a.sit = SST.situacaoAcao({ status: a.status, quando: a.prazo });
+    return a;
+  }));
+}
+
+function desenharLista() {
+  const termos = MOD.norm($('l-busca').value).split(/\s+/).filter(Boolean), un = $('l-unidade').value, nr = $('l-nr').value, sit = $('l-sit').value;
+  const l = insps.filter(i => (!un || i.unidade === un) && (!nr || i.nr === nr) && (!sit || i.situacao === sit) && termos.every(t => MOD.norm([i.numero, i.nr, i.titulo, i.local].join(' ')).includes(t)));
+  const mes = SST.hojeISO().slice(0, 7), acs = acoes();
+  const doMes = insps.filter(i => i.data.startsWith(mes));
+  const tot = insps.map(contar), somaC = tot.reduce((a, x) => a + x.c, 0), somaNc = insps.reduce((a, i) => a + i.itens.filter(x => (x.tipo || 'check') === 'check' && x.res === 'NC').length, 0);
+  const k = (v, r, s, cls = '') => `<div class="sst-card kpi-m ${cls}"><div class="v">${v}</div><div class="r">${r}</div><div class="s">${s}</div></div>`;
+  $('kpis').innerHTML = k(doMes.length, 'Inspeções no mês', `${insps.length} no total`) +
+    k(somaC + somaNc ? Math.round(100 * somaC / (somaC + somaNc)) + '%' : '—', 'Conformidade geral', `${somaC} conformes · ${somaNc} não conformes`) +
+    k(acs.filter(a => ['pendente', 'andamento', 'atrasada'].includes(a.sit)).length, 'Ações abertas', `${acs.filter(a => a.sit === 'concluida').length} concluídas`) +
+    k(acs.filter(a => a.sit === 'atrasada').length, 'Ações atrasadas', 'prazo vencido', acs.some(a => a.sit === 'atrasada') ? 'alerta-kpi' : 'ok-kpi');
+  $('l-tabela').innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Nº</th><th>Inspeção</th><th>Unidade / local</th><th>Data</th><th>Resultado</th><th>Ações</th><th>Situação</th></tr></thead><tbody>
+    ${l.map(i => { const c = contar(i), ai = acs.filter(a => a.insp.id === i.id), ab = ai.filter(a => ['pendente', 'andamento', 'atrasada'].includes(a.sit)).length; return `<tr data-i="${i.id}">
+      <td class="num">${esc(i.numero)}</td><td><b>${esc(i.nr)}</b> — ${esc(i.titulo)}</td><td>${esc(unNome(i.unidade))}<span class="sub">${esc(i.local || '')}</span></td><td>${SST.dataBR(i.data)}</td>
+      <td>${c.pct === null ? '<span class="sub">não iniciada</span>' : `<b>${c.pct}%</b> conforme<span class="sub">${c.c} C · ${c.nc} NC${c.el ? ` · ${c.el} destaque(s)` : ''}</span>`}</td>
+      <td>${ai.length ? `${ab} aberta(s)${ai.some(a => a.sit === 'atrasada') ? ' <span class="marca-st ruim">atrasada</span>' : ''}<span class="sub">${ai.length} no total</span>` : '—'}</td>
+      <td>${i.situacao === 'finalizada' ? '<span class="marca-st ok">finalizada</span>' : `<span class="marca-st aviso">em andamento</span><span class="sub">${c.resp}/${c.total} itens</span>`}</td></tr>`; }).join('')}</tbody></table>`
+    : '<div class="vazio-p">Nenhuma inspeção ainda. Clique em "Nova inspeção".</div>';
+  $('l-tabela').querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => location.href = 'inspecao.html?id=' + tr.dataset.i);
+}
+
+function filtradas() {
+  const termos = MOD.norm($('a-busca').value).split(/\s+/).filter(Boolean), g = $('a-gestor').value, un = $('a-unidade').value, sit = $('a-sit').value;
+  const ordem = { atrasada: 0, andamento: 1, pendente: 2, concluida: 3, cancelada: 4 };
+  return acoes().filter(a => (!g || a.gestor_id === g) && (!un || a.insp.unidade === un) &&
+      (sit === 'abertas' ? ['pendente', 'andamento', 'atrasada'].includes(a.sit) : !sit || a.sit === sit) &&
+      termos.every(t => MOD.norm([a.oque, a.item.texto, a.insp.numero, a.quem].join(' ')).includes(t)))
+    .sort((a, b) => ordem[a.sit] - ordem[b.sit] || (a.prazo || '9999').localeCompare(b.prazo || '9999'));
+}
+function desenharPlano() {
+  const todas = acoes(), sel = $('a-gestor').value;
+  const grupos = {};
+  todas.forEach(a => { const k = a.gestor_id || '-'; (grupos[k] = grupos[k] || { nome: a.quem || 'Sem responsável', l: [] }).l.push(a); });
+  $('por-gestor').innerHTML = Object.entries(grupos).sort((a, b) => b[1].l.filter(x => x.sit === 'atrasada').length - a[1].l.filter(x => x.sit === 'atrasada').length).map(([k, g]) => {
+    const ab = g.l.filter(a => ['pendente', 'andamento', 'atrasada'].includes(a.sit)).length, at = g.l.filter(a => a.sit === 'atrasada').length, co = g.l.filter(a => a.sit === 'concluida').length;
+    return `<div class="sst-card ${sel === k ? 'sel' : ''}" data-g="${k}"><b>${esc(g.nome)}</b><div class="n">
+      ${at ? `<span class="marca-st ruim">${at} atrasada(s)</span>` : ''}<span class="marca-st aviso">${ab} aberta(s)</span><span class="marca-st ok">${co} concluída(s)</span></div></div>`;
+  }).join('');
+  $('por-gestor').querySelectorAll('[data-g]').forEach(c => c.onclick = () => { $('a-gestor').value = $('a-gestor').value === c.dataset.g ? '' : (c.dataset.g === '-' ? '' : c.dataset.g); desenharPlano(); });
+  const l = filtradas(), hoje = SST.hojeISO();
+  const atr = todas.filter(a => a.sit === 'atrasada').length;
+  $('cont-atr').hidden = !atr; $('cont-atr').textContent = atr;
+  $('a-tabela').innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Situação</th><th style="width:30%">O que precisa ser feito</th><th>Responsável</th><th>Prazo</th><th>Não conformidade</th><th>Inspeção</th></tr></thead><tbody>
+    ${l.map(a => { const dias = a.sit === 'atrasada' && a.prazo ? Math.round((new Date(hoje) - new Date(a.prazo)) / 864e5) : 0; return `<tr class="sem-clique">
+      <td><span class="marca-st ${COR[a.sit]}">${SST.STATUS_ACAO[a.sit].rotulo}</span><br><select class="mudar" data-i="${a.insp.id}" data-a="${a.id}" style="margin-top:4px;font:inherit;font-size:12px;padding:3px 4px;border:1px solid #cfd5dd;border-radius:5px">${SST.opcoesStatus(a.status)}</select></td>
+      <td><b>${esc(a.oque || '—')}</b></td><td>${esc(a.quem || '—')}</td>
+      <td style="${a.sit === 'atrasada' ? 'color:var(--grave);font-weight:700' : ''}">${a.prazo ? SST.dataBR(a.prazo) : '—'}${dias ? `<span class="sub" style="color:var(--grave)">${dias} dia(s) de atraso</span>` : ''}${a.concluida_em ? `<span class="sub">concluída em ${SST.dataBR(a.concluida_em)}</span>` : ''}</td>
+      <td style="font-size:12.5px">${esc(a.item.texto)}</td>
+      <td><a href="inspecao.html?id=${a.insp.id}" class="num" style="text-decoration:none">${esc(a.insp.numero)}</a><span class="sub">${esc(a.insp.nr)} · ${esc(unNome(a.insp.unidade))}</span></td></tr>`; }).join('')}</tbody></table>`
+    : '<div class="vazio-p">Nenhuma ação neste filtro.</div>';
+  document.querySelectorAll('select.mudar').forEach(s => s.onchange = () => mudarStatus(s));
+  const g = gestores.find(x => x.id === $('a-gestor').value);
+  $('imp-cab').innerHTML = `<b style="font-size:16px;color:var(--azul)">Plano de ação das inspeções${g ? ' — ' + esc(g.nome) : ''}</b><br>Emitido em ${SST.dataHoraBR(new Date().toISOString())} por ${esc(eu.nome)} · ${l.length} ação(ões)`;
+}
+async function mudarStatus(sel) {
+  sel.disabled = true;
+  const { data, error } = await sb.from('inspecoes').select('itens').eq('id', sel.dataset.i).single();
+  if (error) { toast(traduzErro(error), 'erro'); return desenharPlano(); }
+  const it = data.itens.find(x => x.acao && x.acao.id === sel.dataset.a);
+  if (!it) { toast('Ação não encontrada. Recarregue a página.', 'erro'); return; }
+  it.acao.status = sel.value; SST.ajustarConclusao(it.acao);
+  const { error: e2 } = await sb.from('inspecoes').update({ itens: data.itens }).eq('id', sel.dataset.i);
+  if (e2) { toast(traduzErro(e2), 'erro'); return desenharPlano(); }
+  insps.find(i => i.id === sel.dataset.i).itens = data.itens;
+  toast(`Ação marcada como "${SST.STATUS_ACAO[sel.value].rotulo}".`, 'ok');
+  desenharPlano(); desenharLista();
+}
+
+async function nova() {
+  if (!modelos.length) return toast('Nenhum checklist cadastrado. Cadastre em Configurações.', 'erro');
+  const v = await MOD.janela({ titulo: 'Nova inspeção', botao: 'Começar inspeção', valores: { data: SST.hojeISO(), unidade: (unidades[0] || {}).sigla },
+    campos: [
+      { k: 'modelo', rot: 'Checklist (NR)', tipo: 'select', ob: true, inteiro: true, op: [['', 'Escolha…'], ...modelos.map(m => [m.id, `${m.nr} — ${m.titulo} (${itensModelo.filter(i => i.modelo_id === m.id).length} itens)`])] },
+      { k: 'unidade', rot: 'Unidade', tipo: 'select', ob: true, op: unidades.map(u => [u.sigla, u.nome]) },
+      { k: 'data', rot: 'Data', tipo: 'date', ob: true },
+      { k: 'local', rot: 'Local / área inspecionada', inteiro: true, attrs: 'placeholder="Ex.: Fábrica de ração — moega"' }
+    ] });
+  if (!v) return;
+  const m = modelos.find(x => x.id === v.modelo);
+  const itens = itensModelo.filter(i => i.modelo_id === m.id).map(i => ({ id: SST.novoId(), item_id: i.id, tipo: 'check', texto: i.texto, res: '', obs: '', fotos: [] }));
+  const { data, error } = await sb.from('inspecoes').insert({ unidade: v.unidade, modelo_id: m.id, nr: m.nr, titulo: m.titulo, data: v.data, local: v.local, itens }).select('id').single();
+  if (error) return toast(traduzErro(error), 'erro');
+  location.href = 'inspecao.html?id=' + data.id;
+}
+
+(async function () {
+  try { eu = await SST.exigirLogin(); } catch (e) { return; }
+  await SST.barra(eu, 'inspecoes');
+  try { await carregar(); } catch (e) { $('carregando').innerHTML = `<div class="vazio">${esc(traduzErro(e))}</div>`; return; }
+  $('carregando').remove();
+  const opUn = unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join('');
+  $('l-unidade').insertAdjacentHTML('beforeend', opUn); $('a-unidade').insertAdjacentHTML('beforeend', opUn);
+  $('l-nr').insertAdjacentHTML('beforeend', [...new Set(insps.map(i => i.nr).concat(modelos.map(m => m.nr)))].sort().map(n => `<option>${esc(n)}</option>`).join(''));
+  $('a-gestor').insertAdjacentHTML('beforeend', gestores.map(g => `<option value="${g.id}">${esc(g.nome)}</option>`).join(''));
+  ['l-busca', 'l-unidade', 'l-nr', 'l-sit'].forEach(id => $(id).addEventListener(id === 'l-busca' ? 'input' : 'change', desenharLista));
+  ['a-busca', 'a-gestor', 'a-unidade', 'a-sit'].forEach(id => $(id).addEventListener(id === 'a-busca' ? 'input' : 'change', desenharPlano));
+  $('b-nova').onclick = nova;
+  $('a-imp').onclick = () => window.print();
+  $('a-csv').onclick = () => MOD.csv(`plano-acao-inspecoes-${SST.hojeISO()}.csv`, ['Situação', 'O que precisa ser feito', 'Responsável', 'Prazo', 'Concluída em', 'Não conformidade', 'Inspeção', 'NR', 'Unidade', 'Data da inspeção'],
+    filtradas().map(a => [SST.STATUS_ACAO[a.sit].rotulo, a.oque, a.quem, SST.dataBR(a.prazo), SST.dataBR(a.concluida_em), a.item.texto, a.insp.numero, a.insp.nr, unNome(a.insp.unidade), SST.dataBR(a.insp.data)]));
+  MOD.abas($('abas'), k => document.querySelectorAll('.sst-lateral nav a').forEach(a => a.classList.toggle('ativo', a.dataset.k === (k === 'plano' ? 'planoinsp' : 'inspecoes'))));
+  desenharLista(); desenharPlano();
+})();
+</script>
+</body>
+</html>
