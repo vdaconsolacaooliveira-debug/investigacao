@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>eSocial S-2240 — Sistema SST</title>
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
+<style>
+  .sst-main { max-width: 1280px; }
+  .risco { border: 1px solid var(--borda); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; display: flex; gap: 12px; align-items: flex-start; font-size: 13px; }
+  .risco .cod { font-family: Consolas, monospace; font-weight: 700; color: var(--azul); white-space: nowrap; }
+  .risco .det { flex: 1; color: #374151; }
+  .risco .det small { color: var(--cinza); display: block; margin-top: 2px; }
+  .func-bloco { padding: 14px 16px; margin-bottom: 12px; }
+  .func-bloco h3 { margin: 0 0 2px; font-size: 15px; color: var(--azul); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .func-bloco p { margin: 0 0 10px; font-size: 12.5px; color: var(--cinza); }
+  pre.xml { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; font-size: 11.5px; max-height: 420px; overflow: auto; white-space: pre; }
+  .pend { font-size: 11.5px; color: #a3123f; }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+<main class="sst-main">
+  <div class="sst-titulo">
+    <div><h1>eSocial — S-2240</h1><p>Condições ambientais do trabalho: agentes nocivos, EPC e EPI (com o CA) de cada trabalhador, no leiaute oficial S-1.3.</p></div>
+  </div>
+  <div class="alerta info">O envio ao eSocial hoje é feito por outro sistema. Para não haver dois envios sobrescrevendo um ao outro, esta tela <b>gera o S-2240 (XML no leiaute oficial e planilha)</b> para quem transmite. A transmissão direta com o certificado A1 da DB pode ser ligada depois, quando decidirem centralizar o envio aqui.</div>
+
+  <div class="abas" id="abas">
+    <button data-aba="trabalhadores"><i data-ic="users"></i>Trabalhadores</button>
+    <button data-aba="riscos"><i data-ic="triangle-alert"></i>Agentes por função</button>
+    <button data-aba="config"><i data-ic="settings"></i>Empregador e responsável</button>
+  </div>
+  <div id="carregando" class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div>
+
+  <section class="aba" id="aba-trabalhadores" hidden>
+    <div class="barra-acoes">
+      <input type="search" id="t-busca" placeholder="Buscar trabalhador ou função">
+      <select id="t-unidade"><option value="">Todas as unidades</option></select>
+      <select id="t-sit"><option value="">Todos</option><option value="ok">Prontos para gerar</option><option value="pend">Com pendência</option></select>
+      <label style="font-size:12.5px;display:flex;gap:6px;align-items:center">Início da condição <input id="t-data" style="width:110px" placeholder="DD/MM/AAAA"></label>
+      <span class="esp"></span>
+      <button class="btn" type="button" id="t-csv"><i data-ic="download"></i><span>Planilha</span></button>
+      <button class="btn primario" type="button" id="t-xml"><i data-ic="file-code"></i><span>Gerar XML dos marcados</span></button>
+    </div>
+    <div class="sst-card"><div class="tabela-wrap" id="t-tabela"></div></div>
+    <p style="font-size:12px;color:var(--cinza);margin-top:10px">Início da condição: em branco, usa a data de admissão. O eSocial não aceita data mais de 30 dias à frente de hoje. Cada trabalhador vira um arquivo XML (sem assinatura digital); com vários marcados, eles vêm juntos num .zip.</p>
+  </section>
+
+  <section class="aba" id="aba-riscos" hidden>
+    <p style="font-size:13px;color:var(--cinza);margin-top:0">Informe os agentes nocivos de cada função conforme o PGR/LTCAT. Os CAs enviados no S-2240 são os dos EPIs marcados em cada agente. Função sem exposição: use o código 09.01.001 (ausência de agente nocivo).</p>
+    <div id="r-lista"></div>
+  </section>
+
+  <section class="aba" id="aba-config" hidden>
+    <div class="sst-card" style="padding:18px 20px;max-width:880px">
+      <div class="secao-t">Empregador</div>
+      <div class="grade g3">
+        <div class="campo"><label>Tipo de inscrição</label><select id="cf-tpInsc"><option value="1">CNPJ</option><option value="2">CPF</option></select></div>
+        <div class="campo"><label>Número (CNPJ completo ou CPF)</label><input id="cf-nrInsc" inputmode="numeric"><small>No XML vai a raiz do CNPJ (8 dígitos).</small></div>
+        <div class="campo"><label>Ambiente</label><select id="cf-tpAmb"><option value="1">Produção</option><option value="2">Produção restrita (testes)</option></select></div>
+      </div>
+      <div class="secao-t">Responsável pelos registros ambientais (LTCAT / PGR)</div>
+      <div class="grade g3">
+        <div class="campo"><label>CPF</label><input id="cf-respCpf" inputmode="numeric"></div>
+        <div class="campo"><label>Conselho</label><select id="cf-respIdeOC"><option value="4">CREA</option><option value="1">CRM</option><option value="9">Outro</option></select></div>
+        <div class="campo"><label>Sigla do conselho (se "Outro")</label><input id="cf-respDscOC" maxlength="20"></div>
+        <div class="campo"><label>Número no conselho</label><input id="cf-respNrOC" maxlength="14"></div>
+        <div class="campo"><label>UF do conselho</label><input id="cf-respUfOC" maxlength="2" style="text-transform:uppercase"></div>
+      </div>
+      <div class="secao-t">Inscrição de cada unidade (local do ambiente de trabalho)</div>
+      <div id="cf-unidades"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn primario" type="button" id="cf-salvar"><i data-ic="save"></i><span>Salvar</span></button></div>
+    </div>
+  </section>
+</main>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/jszip.min.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script src="js/modulos.js"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST;
+const $ = id => document.getElementById(id);
+// Sugestões da Tabela 24 (confira sempre a tabela vigente do eSocial)
+const AGENTES = [
+  ['09.01.001', 'Ausência de agente nocivo ou de atividades previstas no Anexo IV do Decreto 3.048/1999'],
+  ['02.01.001', 'Ruído'], ['02.01.002', 'Vibrações localizadas (mão-braço)'], ['02.01.003', 'Vibração de corpo inteiro (aren)'], ['02.01.004', 'Vibração de corpo inteiro (VDVR)'],
+  ['02.01.014', 'Temperaturas anormais (calor)'], ['01.18.001', 'Poeira mineral / sílica (informar a descrição)'],
+  ['03.01.003', 'Trabalhos com animais infectados / materiais infecto-contagiantes'], ['03.01.005', 'Trabalhos em galerias, fossas e tanques de esgoto'],
+  ['03.01.006', 'Esvaziamento de biodigestores'], ['05.01.001', 'Agente não constante no Anexo IV, por decisão judicial ou administrativa']
+];
+const UNMED = [[4, 'dB(A)'], [1, 'dose diária de ruído'], [3, 'dB(C)'], [5, 'm/s²'], [6, 'm/s^1,75'], [7, 'ppm'], [8, 'mg/m³'], [9, 'f/cm³'], [10, 'ºC'], [12, '%'], [14, 'ufc/m³'], [15, 'dose diária']];
+let eu, admin, cfg = {}, colabs = [], funcoes = [], riscos = [], epis = [], unidades = [], kits = [];
+
+async function carregar() {
+  const r = await Promise.all([
+    sb.from('configuracao').select('valor').eq('chave', 'esocial').maybeSingle(),
+    sb.from('colaboradores').select('*').eq('ativo', true).order('nome'),
+    sb.from('funcoes').select('*').order('nome'),
+    sb.from('funcao_riscos').select('*').order('ordem'),
+    sb.from('epis').select('*').order('nome'),
+    sb.from('unidades').select('*').eq('ativa', true).order('ordem'),
+    sb.from('funcao_epis').select('*')
+  ]);
+  const err = r.find(x => x.error); if (err) throw err.error;
+  cfg = (r[0].data || {}).valor || {};
+  [, colabs, funcoes, riscos, epis, unidades, kits] = r.map(x => x.data);
+}
+const so = v => String(v || '').replace(/\D/g, '');
+const xe = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+const epiPor = id => epis.find(e => e.id === id);
+const nomeAgente = c => (AGENTES.find(a => a[0] === c) || [])[1] || '';
+
+// ── Validação de cada trabalhador ─────────────────────────────────
+function pendencias(c) {
+  const p = [], f = funcoes.find(x => x.id === c.funcao_id), rs = riscos.filter(r => r.funcao_id === c.funcao_id);
+  if (!MOD.cpfValido(c.cpf)) p.push('CPF');
+  if (!c.matricula) p.push('matrícula');
+  if (!f) p.push('função'); else {
+    if (!f.atividades) p.push('atividades da função');
+    if (!rs.length) p.push('agentes da função');
+    rs.forEach(r => {
+      if (r.cod_agente !== '09.01.001' && r.tp_aval === 1 && (r.intensidade == null || !r.un_med || !r.tecnica)) p.push(`medição do ${r.cod_agente}`);
+      if (r.utiliza_epi === 2 && !r.epis.map(epiPor).filter(e => e && e.ca).length) p.push(`CA do EPI do ${r.cod_agente}`);
+      if (r.utiliza_epi === 2 && r.epis.map(epiPor).some(e => e && e.validade_ca && MOD.diasAte(e.validade_ca) < 0)) p.push(`CA vencido no ${r.cod_agente}`);
+    });
+  }
+  const u = unidades.find(x => x.sigla === c.unidade);
+  if (!u || !so(u.insc_numero)) p.push('inscrição da unidade');
+  if (!so(cfg.nrInsc)) p.push('CNPJ do empregador');
+  if (!MOD.cpfValido(cfg.respCpf) || (rs.some(r => r.cod_agente !== '09.01.001') && (!cfg.respNrOC || !cfg.respUfOC))) p.push('responsável ambiental');
+  return [...new Set(p)];
+}
+
+function desenharTrab() {
+  const termos = MOD.norm($('t-busca').value).split(/\s+/).filter(Boolean), un = $('t-unidade').value, sit = $('t-sit').value;
+  const l = colabs.filter(c => (!un || c.unidade === un) && termos.every(t => MOD.norm(c.nome + ' ' + ((funcoes.find(f => f.id === c.funcao_id) || {}).nome || '')).includes(t)))
+    .map(c => ({ c, p: pendencias(c) })).filter(x => !sit || (sit === 'ok' ? !x.p.length : x.p.length));
+  $('t-tabela').innerHTML = l.length ? `<table class="tabela compacta"><thead><tr><th style="width:30px"><input type="checkbox" id="t-todos"></th><th>Trabalhador</th><th>Função</th><th>Agentes</th><th>CAs no S-2240</th><th>Situação</th><th></th></tr></thead><tbody>
+    ${l.slice(0, 500).map(({ c, p }) => { const rs = riscos.filter(r => r.funcao_id === c.funcao_id); const cas = [...new Set(rs.flatMap(r => r.utiliza_epi === 2 ? r.epis.map(epiPor).filter(Boolean).map(e => e.ca).filter(Boolean) : []))];
+      return `<tr class="sem-clique" data-c="${c.id}"><td><input type="checkbox" data-sel="${c.id}" ${p.length ? 'disabled' : ''}></td>
+      <td><b>${esc(c.nome)}</b><span class="sub">${esc(c.matricula || '—')} · ${esc(MOD.fmtCpf(c.cpf) || 'sem CPF')}</span></td>
+      <td>${esc((funcoes.find(f => f.id === c.funcao_id) || {}).nome || '—')}</td>
+      <td style="font-size:12px">${rs.map(r => esc(r.cod_agente)).join(', ') || '—'}</td>
+      <td style="font-size:12px">${cas.join(', ') || '—'}</td>
+      <td>${p.length ? `<span class="marca-st ruim">pendente</span><div class="pend">falta: ${esc(p.join(', '))}</div>` : '<span class="marca-st ok">pronto</span>'}</td>
+      <td><button class="btn pequeno" data-ver="${c.id}" ${p.length ? 'disabled' : ''}>${SST.ic('eye', 14)}<span>XML</span></button></td></tr>`; }).join('')}</tbody></table>` : '<div class="vazio-p">Nenhum trabalhador ativo neste filtro. Os colaboradores são cadastrados no módulo EPI.</div>';
+  const todos = $('t-todos'); if (todos) todos.onchange = () => document.querySelectorAll('[data-sel]:not(:disabled)').forEach(i => i.checked = todos.checked);
+  document.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => verXml(colabs.find(c => c.id === b.dataset.ver)));
+}
+
+// ── Montagem do XML (evtExpRisco, leiaute S-1.3) ──────────────────
+function dataCondicao(c) {
+  const d = SST.dataISO($('t-data').value);
+  return d || c.admissao || SST.hojeISO();
+}
+function idEvento(seq) {
+  const d = new Date(), p = (n, t = 2) => String(n).padStart(t, '0');
+  const ts = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  return 'ID' + (cfg.tpInsc || 1) + so(cfg.nrInsc).padEnd(14, '0').slice(0, 14) + ts + p(seq, 5);
+}
+function num(v) { return Number(v).toFixed(4).replace(/\.?0+$/, ''); }
+function xmlTrab(c, seq = 1) {
+  const f = funcoes.find(x => x.id === c.funcao_id), u = unidades.find(x => x.sigla === c.unidade);
+  const rs = riscos.filter(r => r.funcao_id === c.funcao_id);
+  const ausencia = rs.length === 1 && rs[0].cod_agente === '09.01.001';
+  const raiz = cfg.tpInsc == 2 ? so(cfg.nrInsc) : so(cfg.nrInsc).slice(0, 8);
+  const ag = (ausencia ? [rs[0]] : rs.filter(r => r.cod_agente !== '09.01.001')).map(r => {
+    if (r.cod_agente === '09.01.001') return `<agNoc><codAgNoc>09.01.001</codAgNoc></agNoc>`;
+    const desc = (r.cod_agente.startsWith('01.') || r.cod_agente === '05.01.001') && r.descricao ? `<dscAgNoc>${xe(r.descricao.slice(0, 100))}</dscAgNoc>` : '';
+    const quant = r.tp_aval === 1 ? `<intConc>${num(r.intensidade)}</intConc>${r.limite != null && ['01.18.001', '02.01.014'].includes(r.cod_agente) ? `<limTol>${num(r.limite)}</limTol>` : ''}<unMed>${r.un_med}</unMed><tecMedicao>${xe(r.tecnica.slice(0, 40))}</tecMedicao>` : '';
+    const cas = [...new Set(r.epis.map(epiPor).filter(e => e && e.ca).map(e => e.ca))];
+    const epi = r.utiliza_epi === 2 ? cas.map(ca => `<epi><docAval>${xe(ca)}</docAval></epi>`).join('') +
+      '<epiCompl><medProtecao>S</medProtecao><condFuncto>S</condFuncto><usoInint>S</usoInint><przValid>S</przValid><periodicTroca>S</periodicTroca><higienizacao>S</higienizacao></epiCompl>' : '';
+    return `<agNoc><codAgNoc>${r.cod_agente}</codAgNoc>${desc}<tpAval>${r.tp_aval}</tpAval>${quant}<epcEpi><utilizEPC>${r.utiliza_epc}</utilizEPC>${r.utiliza_epc === 2 ? `<eficEpc>${r.epc_eficaz ? 'S' : 'N'}</eficEpc>` : ''}<utilizEPI>${r.utiliza_epi}</utilizEPI>${r.utiliza_epi === 2 ? `<eficEpi>${r.epi_eficaz ? 'S' : 'N'}</eficEpi>` : ''}${epi}</epcEpi></agNoc>`;
+  }).join('');
+  const resp = ausencia ? `<respReg><cpfResp>${so(cfg.respCpf)}</cpfResp></respReg>`
+    : `<respReg><cpfResp>${so(cfg.respCpf)}</cpfResp><ideOC>${cfg.respIdeOC || 4}</ideOC>${cfg.respIdeOC == 9 ? `<dscOC>${xe(cfg.respDscOC)}</dscOC>` : ''}<nrOC>${xe(cfg.respNrOC)}</nrOC><ufOC>${xe((cfg.respUfOC || '').toUpperCase())}</ufOC></respReg>`;
+  const corpo = `<eSocial xmlns="http://www.esocial.gov.br/schema/evt/evtExpRisco/v_S_01_03_00"><evtExpRisco Id="${idEvento(seq)}">` +
+    `<ideEvento><indRetif>1</indRetif><tpAmb>${cfg.tpAmb || 1}</tpAmb><procEmi>1</procEmi><verProc>SistemaSST-DB-1.0</verProc></ideEvento>` +
+    `<ideEmpregador><tpInsc>${cfg.tpInsc || 1}</tpInsc><nrInsc>${raiz}</nrInsc></ideEmpregador>` +
+    `<ideVinculo><cpfTrab>${so(c.cpf)}</cpfTrab><matricula>${xe(c.matricula)}</matricula></ideVinculo>` +
+    `<infoExpRisco><dtIniCondicao>${dataCondicao(c)}</dtIniCondicao>` +
+    `<infoAmb><localAmb>1</localAmb><dscSetor>${xe((c.setor || f.setor || u.nome).slice(0, 100))}</dscSetor><tpInsc>${u.insc_tipo || 1}</tpInsc><nrInsc>${so(u.insc_numero)}</nrInsc></infoAmb>` +
+    `<infoAtiv><dscAtivDes>${xe(f.atividades.slice(0, 999))}</dscAtivDes></infoAtiv>${ag}${resp}</infoExpRisco></evtExpRisco></eSocial>`;
+  return '<?xml version="1.0" encoding="UTF-8"?>' + corpo;
+}
+const bonito = x => x.replace(/></g, '>\n<').split('\n').reduce((a, l) => { const fecha = /^<\//.test(l), abre = /^<[^/?!][^>]*[^/]>$/.test(l) && !/<\/[^>]+>$/.test(l); if (fecha) a.n--; a.out.push('  '.repeat(Math.max(a.n, 0)) + l); if (abre) a.n++; return a; }, { n: 0, out: [] }).out.join('\n');
+function nomeArq(c) { return `S-2240_${so(c.cpf)}_${MOD.norm(c.nome).replace(/[^a-z0-9]+/g, '-').slice(0, 30)}.xml`; }
+async function verXml(c) {
+  const x = xmlTrab(c);
+  const v = await MOD.janela({ titulo: 'S-2240 — ' + c.nome, largo: true, botao: 'Baixar XML', campos: [],
+    html: `<pre class="xml">${esc(bonito(x))}</pre><p style="font-size:12px;color:var(--cinza)">Arquivo sem assinatura digital. O sistema que transmite assina com o certificado da DB antes de enviar.</p>` });
+  if (v) MOD.baixar(nomeArq(c), x, 'application/xml');
+}
+async function gerarMarcados() {
+  const ids = [...document.querySelectorAll('[data-sel]:checked')].map(i => i.dataset.sel);
+  if (!ids.length) return toast('Marque os trabalhadores (só os "prontos" podem ser marcados).', 'erro');
+  const d = SST.dataISO($('t-data').value);
+  if (d && MOD.diasAte(d) > 30) return toast('O início da condição não pode passar de 30 dias à frente de hoje.', 'erro');
+  const sel = colabs.filter(c => ids.includes(c.id));
+  if (sel.length === 1) return MOD.baixar(nomeArq(sel[0]), xmlTrab(sel[0]), 'application/xml');
+  const zip = new JSZip();
+  sel.forEach((c, i) => zip.file(nomeArq(c), xmlTrab(c, i + 1)));
+  MOD.baixar(`S-2240_${SST.hojeISO()}_${sel.length}-trabalhadores.zip`, await zip.generateAsync({ type: 'blob' }));
+  toast(`${sel.length} arquivos gerados.`, 'ok');
+}
+function planilha() {
+  const linhas = [];
+  colabs.forEach(c => {
+    const f = funcoes.find(x => x.id === c.funcao_id) || {}, u = unidades.find(x => x.sigla === c.unidade) || {};
+    const rs = riscos.filter(r => r.funcao_id === c.funcao_id);
+    (rs.length ? rs : [{}]).forEach(r => linhas.push([c.nome, MOD.fmtCpf(c.cpf), c.matricula, f.nome, f.setor, u.nome, u.insc_numero, dataCondicao(c) && SST.dataBR(dataCondicao(c)),
+      r.cod_agente || '', r.descricao || nomeAgente(r.cod_agente), r.tp_aval === 1 ? 'Quantitativa' : r.tp_aval === 2 ? 'Qualitativa' : '', r.intensidade ?? '', (UNMED.find(m => m[0] === r.un_med) || [])[1] || '', r.tecnica || '',
+      ['Não se aplica', 'Não implementa', 'Implementa'][r.utiliza_epc] || '', r.utiliza_epc === 2 ? (r.epc_eficaz ? 'S' : 'N') : '',
+      ['Não se aplica', 'Não utilizado', 'Utilizado'][r.utiliza_epi] || '', r.utiliza_epi === 2 ? (r.epi_eficaz ? 'S' : 'N') : '',
+      (r.epis || []).map(epiPor).filter(Boolean).map(e => `${e.nome} (CA ${e.ca || '—'})`).join(' | '), pendencias(c).join(', ')]));
+  });
+  MOD.csv(`S-2240-dados-${SST.hojeISO()}.csv`, ['Trabalhador', 'CPF', 'Matrícula', 'Função', 'Setor', 'Unidade', 'Inscrição da unidade', 'Início da condição', 'Código do agente', 'Agente', 'Avaliação', 'Intensidade', 'Unidade de medida', 'Técnica', 'EPC', 'EPC eficaz', 'EPI', 'EPI eficaz', 'EPIs e CAs', 'Pendências'], linhas);
+}
+
+// ── Agentes por função ────────────────────────────────────────────
+function desenharRiscos() {
+  $('r-lista').innerHTML = funcoes.filter(f => f.ativo).map(f => {
+    const rs = riscos.filter(r => r.funcao_id === f.id), n = colabs.filter(c => c.funcao_id === f.id).length;
+    return `<div class="sst-card func-bloco" data-f="${f.id}"><h3><span>${esc(f.nome)} <small style="color:var(--cinza);font-weight:normal;font-size:12px">· ${n} trabalhador(es)</small></span>
+      <span style="display:flex;gap:6px"><button class="btn pequeno" data-op="ativ">${SST.ic('pencil', 13)}<span>Atividades</span></button><button class="btn pequeno primario" data-op="novo">${SST.ic('plus', 13)}<span>Agente</span></button></span></h3>
+      <p>${f.atividades ? esc(f.atividades.slice(0, 220)) + (f.atividades.length > 220 ? '…' : '') : '<span class="pend">Descreva as atividades da função (obrigatório no S-2240).</span>'}</p>
+      ${rs.map(r => `<div class="risco" data-r="${r.id}"><span class="cod">${esc(r.cod_agente)}</span><div class="det">${esc(r.descricao || nomeAgente(r.cod_agente) || 'Agente')}
+        ${r.cod_agente !== '09.01.001' ? `<small>${r.tp_aval === 1 ? `Quantitativa: ${r.intensidade ?? '?'} ${esc((UNMED.find(m => m[0] === r.un_med) || [])[1] || '')} · ${esc(r.tecnica || 'técnica?')}` : 'Qualitativa'} · EPC: ${['não se aplica', 'não implementa', 'implementa' + (r.epc_eficaz ? ' (eficaz)' : ' (não eficaz)')][r.utiliza_epc]} · EPI: ${['não se aplica', 'não utilizado', 'utilizado' + (r.epi_eficaz ? ' (eficaz)' : ' (não eficaz)')][r.utiliza_epi]}${r.utiliza_epi === 2 ? ' — ' + (r.epis.map(epiPor).filter(Boolean).map(e => `${esc(e.nome)} (CA ${esc(e.ca || 'sem CA')})`).join(', ') || '<span class="pend">nenhum EPI marcado</span>') : ''}</small>` : ''}</div>
+        <span style="display:flex;gap:4px"><button class="btn pequeno" data-op="editar">${SST.ic('pencil', 13)}</button><button class="btn pequeno perigo" data-op="excluir">${SST.ic('trash-2', 13)}</button></span></div>`).join('') || '<div class="pend" style="padding:4px 0">Nenhum agente informado.</div>'}
+    </div>`;
+  }).join('') || '<div class="vazio-p">Cadastre as funções no módulo EPI (aba "Funções e kits").</div>';
+  $('r-lista').querySelectorAll('.func-bloco').forEach(b => b.onclick = e => {
+    const op = e.target.closest('[data-op]'); if (!op) return;
+    const f = funcoes.find(x => x.id === b.dataset.f), r = riscos.find(x => x.id === (op.closest('[data-r]') || {}).dataset?.r);
+    if (op.dataset.op === 'ativ') editarAtividades(f);
+    if (op.dataset.op === 'novo') editarRisco(f);
+    if (op.dataset.op === 'editar') editarRisco(f, r);
+    if (op.dataset.op === 'excluir') excluirRisco(r);
+  });
+}
+async function editarAtividades(f) {
+  const v = await MOD.janela({ titulo: 'Atividades — ' + f.nome, valores: f, campos: [
+    { k: 'setor', rot: 'Setor (vai no S-2240 se o colaborador não tiver setor próprio)', inteiro: true },
+    { k: 'atividades', rot: 'Descrição das atividades desempenhadas', tipo: 'textarea', inteiro: true, ob: true, attrs: 'rows="6" maxlength="999"', dica: 'Com verbos no infinitivo. Ex.: Operar trator agrícola no preparo do solo; abastecer e limpar o equipamento.' }] });
+  if (!v) return;
+  const { error } = await sb.from('funcoes').update({ setor: v.setor, atividades: v.atividades }).eq('id', f.id);
+  if (error) return toast(traduzErro(error), 'erro');
+  Object.assign(f, v); toast('Atividades salvas.', 'ok'); desenharRiscos(); desenharTrab();
+}
+async function editarRisco(f, r) {
+  const kit = kits.filter(k => k.funcao_id === f.id).map(k => k.epi_id);
+  const marcados = r ? r.epis : [];
+  const v = await MOD.janela({ titulo: (r ? 'Editar agente' : 'Novo agente') + ' — ' + f.nome, largo: true,
+    valores: r ? { ...r, intensidade: r.intensidade ?? '', limite: r.limite ?? '', un_med: r.un_med ?? '', epc_eficaz: r.epc_eficaz ? 'S' : 'N', epi_eficaz: r.epi_eficaz ? 'S' : 'N' } : { tp_aval: 2, utiliza_epc: 0, utiliza_epi: 2, epi_eficaz: 'S', epc_eficaz: 'S', un_med: 4 },
+    campos: [
+      { k: 'cod_agente', rot: 'Código do agente (Tabela 24)', ob: true, attrs: 'list="agentes" placeholder="NN.NN.NNN" maxlength="9"', dica: 'Escolha na lista ou digite o código da tabela vigente.' },
+      { k: 'descricao', rot: 'Descrição do agente', dica: 'Obrigatória para agentes químicos (01.xx) e 05.01.001.' },
+      { k: 'tp_aval', rot: 'Avaliação', tipo: 'select', op: [[2, 'Qualitativa'], [1, 'Quantitativa']] },
+      { k: 'tecnica', rot: 'Técnica de medição', attrs: 'maxlength="40" placeholder="Ex.: NHO 01 (Fundacentro)"' },
+      { k: 'intensidade', rot: 'Intensidade / concentração', tipo: 'number', attrs: 'step="0.0001"' },
+      { k: 'un_med', rot: 'Unidade de medida', tipo: 'select', op: [['', '—'], ...UNMED] },
+      { k: 'limite', rot: 'Limite de tolerância', tipo: 'number', attrs: 'step="0.0001"', dica: 'Só para 01.18.001 e 02.01.014.' },
+      { k: 'utiliza_epc', rot: 'EPC', tipo: 'select', op: [[0, 'Não se aplica'], [1, 'Não implementa'], [2, 'Implementa']] },
+      { k: 'epc_eficaz', rot: 'EPC eficaz?', tipo: 'select', op: [['S', 'Sim'], ['N', 'Não']] },
+      { k: 'utiliza_epi', rot: 'EPI', tipo: 'select', op: [[2, 'Utilizado'], [1, 'Não utilizado'], [0, 'Não se aplica']] },
+      { k: 'epi_eficaz', rot: 'EPI eficaz?', tipo: 'select', op: [['S', 'Sim'], ['N', 'Não']] }
+    ],
+    html: `<datalist id="agentes">${AGENTES.map(a => `<option value="${a[0]}">${esc(a[1])}</option>`).join('')}</datalist>
+      <div class="secao-t">EPIs que neutralizam este agente (o CA de cada um vai no S-2240)</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px">${epis.filter(e => e.ativo || marcados.includes(e.id)).map(e => `<label style="display:flex;gap:8px;align-items:center;font-size:12.5px;border:1px solid var(--borda);border-radius:6px;padding:6px 8px">
+        <input type="checkbox" data-epi="${e.id}" ${marcados.includes(e.id) ? 'checked' : ''}><span>${esc(e.nome)}<br><small style="color:${e.ca ? 'var(--cinza)' : 'var(--grave)'}">CA ${esc(e.ca || 'não informado')}${kit.includes(e.id) ? ' · kit da função' : ''}</small></span></label>`).join('')}</div>
+      <p style="font-size:11.5px;color:var(--cinza)">Ao marcar EPI utilizado e eficaz, o XML declara atendidos os requisitos da NR-6 (medida de proteção, condição de funcionamento, uso ininterrupto, validade do CA, troca periódica e higienização). Confira com o PGR antes de enviar.</p>`,
+    aoAbrir: d => window._dlgR = d,
+    validar: o => {
+      if (!/^\d{2}\.\d{2}\.\d{3}$/.test(o.cod_agente)) return 'O código deve ter o formato NN.NN.NNN.';
+      if (o.cod_agente !== '09.01.001' && o.tp_aval == 1 && (o.intensidade === '' || !o.un_med || !o.tecnica)) return 'Na avaliação quantitativa, informe intensidade, unidade de medida e técnica.';
+      if ((o.cod_agente.startsWith('01.') || o.cod_agente === '05.01.001') && !o.descricao) return 'Informe a descrição do agente.';
+    }
+  });
+  if (!v) return;
+  const d = window._dlgR;
+  const linha = { funcao_id: f.id, cod_agente: v.cod_agente, descricao: v.descricao, tp_aval: +v.tp_aval, tecnica: v.tecnica,
+    intensidade: v.intensidade === '' ? null : +v.intensidade, limite: v.limite === '' ? null : +v.limite, un_med: v.un_med ? +v.un_med : null,
+    utiliza_epc: +v.utiliza_epc, epc_eficaz: v.epc_eficaz === 'S', utiliza_epi: +v.utiliza_epi, epi_eficaz: v.epi_eficaz === 'S',
+    epis: [...d.querySelectorAll('[data-epi]:checked')].map(i => i.dataset.epi) };
+  if (linha.cod_agente === '09.01.001' && riscos.some(x => x.funcao_id === f.id && x.cod_agente !== '09.01.001' && (!r || x.id !== r.id))) return toast('O código 09.01.001 (ausência) não pode ficar junto com outros agentes na mesma função.', 'erro', 6000);
+  const { error } = r ? await sb.from('funcao_riscos').update(linha).eq('id', r.id) : await sb.from('funcao_riscos').insert(linha);
+  if (error) return toast(traduzErro(error), 'erro');
+  toast('Agente salvo.', 'ok'); await carregar(); desenharRiscos(); desenharTrab();
+}
+async function excluirRisco(r) {
+  if (!confirm(`Remover o agente ${r.cod_agente} desta função?`)) return;
+  const { error } = await sb.from('funcao_riscos').delete().eq('id', r.id);
+  if (error) return toast(traduzErro(error), 'erro');
+  riscos = riscos.filter(x => x.id !== r.id); desenharRiscos(); desenharTrab();
+}
+
+// ── Configuração ──────────────────────────────────────────────────
+function desenharConfig() {
+  ['tpInsc', 'nrInsc', 'tpAmb', 'respCpf', 'respIdeOC', 'respDscOC', 'respNrOC', 'respUfOC'].forEach(k => { $('cf-' + k).value = cfg[k] ?? ''; $('cf-' + k).disabled = !admin; });
+  if (!cfg.tpAmb) $('cf-tpAmb').value = '1';
+  $('cf-unidades').innerHTML = `<table class="tabela compacta"><thead><tr><th>Unidade</th><th style="width:150px">Tipo</th><th style="width:220px">Número</th></tr></thead><tbody>
+    ${unidades.map(u => `<tr class="sem-clique" data-u="${u.sigla}"><td>${esc(u.nome)}</td><td><select data-c="insc_tipo" ${admin ? '' : 'disabled'}><option value="1" ${u.insc_tipo == 1 ? 'selected' : ''}>CNPJ</option><option value="3" ${u.insc_tipo == 3 ? 'selected' : ''}>CAEPF</option><option value="4" ${u.insc_tipo == 4 ? 'selected' : ''}>CNO</option></select></td>
+    <td><input data-c="insc_numero" value="${esc(u.insc_numero)}" inputmode="numeric" ${admin ? '' : 'disabled'} style="width:100%;padding:6px 8px;border:1px solid #cfd5dd;border-radius:6px"></td></tr>`).join('')}</tbody></table>
+    <p style="font-size:11.5px;color:var(--cinza)">Fazendas sem CNPJ próprio costumam usar o CAEPF do produtor rural.</p>`;
+  $('cf-salvar').hidden = !admin;
+}
+async function salvarConfig() {
+  const novo = {};
+  ['tpInsc', 'nrInsc', 'tpAmb', 'respCpf', 'respIdeOC', 'respDscOC', 'respNrOC', 'respUfOC'].forEach(k => novo[k] = $('cf-' + k).value.trim());
+  ['tpInsc', 'tpAmb', 'respIdeOC'].forEach(k => novo[k] = +novo[k]);
+  novo.nrInsc = so(novo.nrInsc); novo.respCpf = so(novo.respCpf); novo.respUfOC = novo.respUfOC.toUpperCase();
+  if (novo.respCpf && !MOD.cpfValido(novo.respCpf)) return toast('CPF do responsável inválido.', 'erro');
+  if (novo.nrInsc && ![11, 14].includes(novo.nrInsc.length)) return toast('Informe o CNPJ completo (14 dígitos) ou o CPF (11).', 'erro');
+  const { error } = await sb.from('configuracao').upsert({ chave: 'esocial', valor: novo, atualizado_em: new Date().toISOString() });
+  if (error) return toast(traduzErro(error), 'erro');
+  for (const tr of document.querySelectorAll('#cf-unidades tr[data-u]')) {
+    const u = unidades.find(x => x.sigla === tr.dataset.u);
+    const t = +tr.querySelector('[data-c=insc_tipo]').value, n = so(tr.querySelector('[data-c=insc_numero]').value);
+    if (t !== u.insc_tipo || n !== u.insc_numero) {
+      const { error: e2 } = await sb.from('unidades').update({ insc_tipo: t, insc_numero: n }).eq('sigla', u.sigla);
+      if (e2) return toast(traduzErro(e2), 'erro');
+      u.insc_tipo = t; u.insc_numero = n;
+    }
+  }
+  cfg = novo; toast('Configuração salva.', 'ok'); desenharTrab();
+}
+
+(async function () {
+  try { eu = await SST.exigirLogin(); } catch (e) { return; }
+  admin = eu.papel === 'admin';
+  await SST.barra(eu, 'esocial');
+  try { await carregar(); } catch (e) { $('carregando').innerHTML = `<div class="vazio">${esc(traduzErro(e))}</div>`; return; }
+  $('carregando').remove();
+  $('t-unidade').insertAdjacentHTML('beforeend', unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join(''));
+  MOD.mascaraData($('t-data'));
+  ['t-busca', 't-unidade', 't-sit'].forEach(id => $(id).addEventListener(id === 't-busca' ? 'input' : 'change', desenharTrab));
+  $('t-xml').onclick = gerarMarcados; $('t-csv').onclick = planilha; $('cf-salvar').onclick = salvarConfig;
+  MOD.abas($('abas'));
+  desenharTrab(); desenharRiscos(); desenharConfig();
+})();
+</script>
+</body>
+</html>

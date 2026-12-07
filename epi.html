@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestão de EPI — Sistema SST</title>
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
+<style>
+  .sst-main { max-width: 1280px; }
+  .colab-card { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; margin: 4px 0 16px; }
+  .colab-card .av { width: 44px; height: 44px; border-radius: 50%; background: var(--azul); color: #fff; display: grid; place-items: center; font-weight: 700; flex-shrink: 0; }
+  .colab-card h3 { margin: 0; font-size: 16px; color: var(--azul); }
+  .colab-card p { margin: 3px 0 0; font-size: 12.5px; color: var(--cinza); }
+  .kit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  table.itens td { padding: 6px 8px; vertical-align: middle; }
+  table.itens select, table.itens input { font: inherit; font-size: 13px; padding: 7px 8px; border: 1px solid #cfd5dd; border-radius: 6px; width: 100%; background: #fff; }
+  table.itens .ca { font-family: Consolas, monospace; font-size: 12.5px; white-space: nowrap; }
+  .termo { background: #f8f9fb; border: 1px solid var(--borda); border-radius: 8px; padding: 12px 14px; font-size: 12.5px; color: #374151; line-height: 1.5; margin-bottom: 12px; }
+  .passo { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--azul); font-size: 14px; margin: 18px 0 10px; }
+  .passo span { width: 24px; height: 24px; border-radius: 50%; background: var(--azul); color: #fff; display: grid; place-items: center; font-size: 12px; }
+  .estoque-tab td.num-r, .estoque-tab th.num-r { text-align: right; }
+  .saldo-baixo { color: var(--grave); font-weight: 700; }
+  .lista-alerta { margin: 0; padding: 0; list-style: none; }
+  .lista-alerta li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #f0f2f5; font-size: 13px; align-items: center; }
+  .lista-alerta li:last-child { border-bottom: 0; }
+  .grade-alertas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .grade-alertas { grid-template-columns: 1fr; } }
+  .grade-alertas h3 { margin: 0; padding: 12px 14px; font-size: 14px; color: var(--azul); border-bottom: 1px solid var(--borda); display: flex; align-items: center; gap: 8px; }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+<main class="sst-main">
+  <div class="sst-titulo">
+    <div><h1>Gestão de EPI</h1><p>Entregas com assinatura, ficha individual, CA, trocas periódicas e estoque, conforme a NR-6.</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn" href="esocial.html"><i data-ic="file-spreadsheet"></i><span>eSocial S-2240</span></a>
+      <button class="btn primario" type="button" data-ir="entregar"><i data-ic="hard-hat"></i><span>Registrar entrega</span></button>
+    </div>
+  </div>
+
+  <div class="abas" id="abas">
+    <button data-aba="geral"><i data-ic="layout-dashboard"></i>Visão geral</button>
+    <button data-aba="entregar"><i data-ic="signature"></i>Entregar</button>
+    <button data-aba="colaboradores"><i data-ic="users"></i>Colaboradores</button>
+    <button data-aba="epis"><i data-ic="hard-hat"></i>EPIs e CA</button>
+    <button data-aba="estoque"><i data-ic="boxes"></i>Estoque</button>
+    <button data-aba="funcoes"><i data-ic="clipboard-list"></i>Funções e kits</button>
+  </div>
+
+  <div id="carregando" class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div>
+
+  <!-- VISÃO GERAL -->
+  <section class="aba" id="aba-geral" hidden>
+    <div class="kpis-m" id="kpis"></div>
+    <div class="grade-alertas" id="alertas"></div>
+  </section>
+
+  <!-- ENTREGAR -->
+  <section class="aba" id="aba-entregar" hidden>
+    <div class="sst-card" style="padding:18px 20px">
+      <div class="passo"><span>1</span>Colaborador</div>
+      <div class="campo" style="max-width:560px;margin-bottom:6px"><input id="e-busca" placeholder="Digite o nome, a matrícula ou o CPF" autocomplete="off"></div>
+      <div style="font-size:12px;color:var(--cinza)">Não encontrou? <a href="#" id="e-novo-colab">Cadastrar colaborador</a></div>
+      <div id="e-colab"></div>
+
+      <div id="e-resto" hidden>
+        <div class="passo"><span>2</span>EPIs entregues</div>
+        <div class="grade g3" style="max-width:720px">
+          <div class="campo"><label>Data da entrega</label><input id="e-data" placeholder="DD/MM/AAAA"></div>
+          <div class="campo"><label>Sai do estoque da unidade</label><select id="e-unidade"></select></div>
+        </div>
+        <div class="tabela-wrap"><table class="tabela itens compacta"><thead><tr>
+          <th style="width:36%">EPI</th><th>CA</th><th style="width:90px">Qtd.</th><th style="width:22%">Motivo</th><th></th>
+        </tr></thead><tbody id="e-itens"></tbody></table></div>
+        <button class="btn pequeno" type="button" id="e-add" style="margin-top:8px"><i data-ic="plus"></i><span>Adicionar EPI</span></button>
+
+        <div class="passo"><span>3</span>Confirmação do colaborador</div>
+        <div class="termo" id="e-termo"></div>
+        <div class="opcoes-assin">
+          <label><input type="radio" name="assin" value="tela" checked><span><b>Assinatura na tela</b>O colaborador assina com o dedo no celular ou tablet.</span></label>
+          <label><input type="radio" name="assin" value="senha"><span><b>Senha pessoal</b>O colaborador digita a senha numérica dele. Fica registrado data e hora.</span></label>
+          <label><input type="radio" name="assin" value="ficha"><span><b>Ficha impressa</b>Imprime o recibo para assinar e anexa a foto ou o PDF depois.</span></label>
+        </div>
+        <div id="e-assin-tela" style="margin-top:12px">
+          <canvas class="quadro-assin" id="e-canvas"></canvas>
+          <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--cinza)"><span>Assinatura do colaborador</span><a href="#" id="e-limpar">Limpar</a></div>
+        </div>
+        <div id="e-assin-senha" hidden style="margin-top:12px;max-width:420px"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px">
+          <button class="btn" type="button" id="e-cancelar">Cancelar</button>
+          <button class="btn primario" type="button" id="e-confirmar"><i data-ic="check"></i><span>Registrar entrega</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COLABORADORES -->
+  <section class="aba" id="aba-colaboradores" hidden>
+    <div class="barra-acoes">
+      <input type="search" id="c-busca" placeholder="Buscar nome, matrícula, CPF ou função">
+      <select id="c-unidade"><option value="">Todas as unidades</option></select>
+      <select id="c-funcao"><option value="">Todas as funções</option></select>
+      <select id="c-sit">
+        <option value="">Todos os ativos</option><option value="troca">Com troca vencida</option><option value="sem">Sem nenhuma entrega</option>
+        <option value="cpf">Sem CPF ou matrícula</option><option value="inativos">Desligados</option>
+      </select>
+      <span class="esp"></span>
+      <button class="btn" type="button" id="c-csv"><i data-ic="download"></i><span>Exportar</span></button>
+      <button class="btn" type="button" id="c-importar"><i data-ic="upload"></i><span>Importar lista</span></button>
+      <button class="btn primario" type="button" id="c-novo"><i data-ic="user-plus"></i><span>Novo colaborador</span></button>
+    </div>
+    <div class="sst-card"><div class="tabela-wrap" id="c-tabela"></div></div>
+  </section>
+
+  <!-- EPIs -->
+  <section class="aba" id="aba-epis" hidden>
+    <div class="barra-acoes">
+      <input type="search" id="p-busca" placeholder="Buscar EPI ou CA">
+      <span class="esp"></span>
+      <a class="btn" href="https://caepi.mte.gov.br/internet/ConsultaCAInternet.aspx" target="_blank" rel="noopener"><i data-ic="search"></i><span>Consultar CA no MTE</span></a>
+      <button class="btn primario" type="button" id="p-novo"><i data-ic="plus"></i><span>Novo EPI</span></button>
+    </div>
+    <div class="sst-card"><div class="tabela-wrap" id="p-tabela"></div></div>
+  </section>
+
+  <!-- ESTOQUE -->
+  <section class="aba" id="aba-estoque" hidden>
+    <div class="barra-acoes">
+      <select id="s-unidade"><option value="">Todas as unidades</option></select>
+      <span class="esp"></span>
+      <button class="btn" type="button" id="s-ajuste"><i data-ic="package-minus"></i><span>Ajuste / descarte</span></button>
+      <button class="btn primario" type="button" id="s-entrada"><i data-ic="package-plus"></i><span>Entrada no estoque</span></button>
+    </div>
+    <div class="sst-card" style="margin-bottom:14px"><div class="tabela-wrap" id="s-saldo"></div></div>
+    <div class="secao-t">Últimas movimentações</div>
+    <div class="sst-card"><div class="tabela-wrap" id="s-movs"></div></div>
+  </section>
+
+  <!-- FUNÇÕES -->
+  <section class="aba" id="aba-funcoes" hidden>
+    <div class="barra-acoes">
+      <span style="font-size:13px;color:var(--cinza)">O kit da função aparece como sugestão na hora da entrega. Os agentes nocivos para o S-2240 ficam na tela do eSocial.</span>
+      <span class="esp"></span>
+      <button class="btn primario" type="button" id="f-novo"><i data-ic="plus"></i><span>Nova função</span></button>
+    </div>
+    <div class="sst-card"><div class="tabela-wrap" id="f-tabela"></div></div>
+  </section>
+</main>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script src="js/modulos.js"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST;
+const $ = id => document.getElementById(id);
+const TERMO = 'Declaro que recebi gratuitamente da empresa os Equipamentos de Proteção Individual (EPI) relacionados acima, em perfeito estado, e que fui orientado(a) sobre o uso adequado, a guarda e a conservação. Comprometo-me a usá-los apenas para a finalidade a que se destinam, a responsabilizar-me pela guarda e conservação, a comunicar qualquer alteração que os torne impróprios para uso e a cumprir as determinações do empregador sobre o uso adequado, conforme a NR-6. Estou ciente de que a recusa injustificada ao uso do EPI constitui ato faltoso (art. 158 da CLT).';
+const MOTIVOS = ['Primeira entrega', 'Troca periódica', 'Troca por desgaste', 'Dano', 'Perda / extravio', 'Higienização / reposição', 'Outro'];
+let eu, admin = false;
+let colabs = [], epis = [], funcoes = [], kits = [], entregas = [], devols = [], saldos = [], movs = [], unidades = [];
+
+async function carregar() {
+  const r = await Promise.all([
+    sb.from('colaboradores').select('*').order('nome'),
+    sb.from('epis').select('*').order('nome'),
+    sb.from('funcoes').select('*').order('nome'),
+    sb.from('funcao_epis').select('*'),
+    sb.from('entregas_epi').select('id,colaborador_id,data,itens,assinatura,arquivo,validado_em,entregue_por_nome,unidade,criado_em').order('data', { ascending: false }),
+    sb.from('devolucoes_epi').select('*'),
+    sb.from('epi_saldo').select('*'),
+    sb.from('epi_movimentos').select('*').order('criado_em', { ascending: false }).limit(60),
+    sb.from('unidades').select('*').eq('ativa', true).order('ordem')
+  ]);
+  const err = r.find(x => x.error); if (err) throw err.error;
+  [colabs, epis, funcoes, kits, entregas, devols, saldos, movs, unidades] = r.map(x => x.data);
+}
+
+// ── Cálculos ─────────────────────────────────────────────────────
+const epiPor = id => epis.find(e => e.id === id);
+const colabPor = id => colabs.find(c => c.id === id);
+const funcaoPor = id => funcoes.find(f => f.id === id);
+const unidadeNome = s => (unidades.find(u => u.sigla === s) || {}).nome || s || '—';
+function posse(colabId) {
+  // por EPI: última entrega; próxima troca = data + dias de troca do EPI
+  const m = {};
+  entregas.filter(e => e.colaborador_id === colabId).forEach(e => (e.itens || []).forEach(it => {
+    const k = it.epi_id || it.nome;
+    if (!m[k] || m[k].data < e.data) m[k] = { epi_id: it.epi_id, nome: it.nome, ca: it.ca, data: e.data, qtd: it.qtd };
+  }));
+  devols.filter(d => d.colaborador_id === colabId).forEach(d => { const k = d.epi_id || d.epi_nome; if (m[k] && d.data >= m[k].data) m[k].devolvido = d.data; });
+  return Object.values(m).filter(p => !p.devolvido).map(p => {
+    const epi = epiPor(p.epi_id);
+    p.troca = epi && epi.troca_dias ? MOD.somarDias(p.data, epi.troca_dias) : null;
+    p.st = p.troca ? MOD.prazo(p.troca, 15) : null;
+    return p;
+  });
+}
+function saldoDe(epiId, un) { return saldos.filter(s => s.epi_id === epiId && (!un || s.unidade === un)).reduce((a, s) => a + s.saldo, 0); }
+function statusCA(epi) { if (!epi.ca) return { cls: 'ruim', txt: 'sem CA' }; if (!epi.validade_ca) return { cls: 'neutro', txt: 'validade não informada' }; const p = MOD.prazo(epi.validade_ca, 60); return { cls: p.cls, txt: p.cls === 'ok' ? 'válido até ' + SST.dataBR(epi.validade_ca) : p.txt }; }
+
+// ── Visão geral ───────────────────────────────────────────────────
+function desenharGeral() {
+  const ativos = colabs.filter(c => c.ativo);
+  const mes = SST.hojeISO().slice(0, 7);
+  const doMes = entregas.filter(e => e.data.startsWith(mes));
+  const trocas = [];
+  ativos.forEach(c => posse(c.id).forEach(p => { if (p.st && p.st.cls !== 'ok') trocas.push({ c, p }); }));
+  trocas.sort((a, b) => a.p.st.d - b.p.st.d);
+  const caRuim = epis.filter(e => e.ativo && ['ruim', 'aviso'].includes(statusCA(e).cls));
+  const baixo = epis.filter(e => e.ativo && e.estoque_minimo > 0 && saldoDe(e.id) < e.estoque_minimo);
+  const fichas = entregas.filter(e => e.assinatura === 'ficha' && !e.arquivo);
+  const semEnt = ativos.filter(c => !entregas.some(e => e.colaborador_id === c.id));
+  const k = (v, r, s, cls = '') => `<div class="sst-card kpi-m ${cls}"><div class="v">${v}</div><div class="r">${r}</div><div class="s">${s}</div></div>`;
+  $('kpis').innerHTML =
+    k(ativos.length, 'Colaboradores ativos', `${semEnt.length} sem nenhuma entrega`, semEnt.length ? 'aviso-kpi' : '') +
+    k(doMes.length, 'Entregas no mês', `${doMes.reduce((a, e) => a + e.itens.reduce((b, i) => b + (+i.qtd || 1), 0), 0)} itens entregues`) +
+    k(trocas.filter(t => t.p.st.cls === 'ruim').length, 'Trocas vencidas', `${trocas.filter(t => t.p.st.cls === 'aviso').length} vencem em até 15 dias`, trocas.some(t => t.p.st.cls === 'ruim') ? 'alerta-kpi' : '') +
+    k(caRuim.length, 'CA vencido ou vencendo', 'nos próximos 60 dias', caRuim.length ? 'alerta-kpi' : 'ok-kpi') +
+    k(baixo.length, 'Estoque abaixo do mínimo', 'somando todas as unidades', baixo.length ? 'aviso-kpi' : '') +
+    k(fichas.length, 'Fichas sem anexo', 'entregas em papel aguardando a ficha assinada', fichas.length ? 'aviso-kpi' : '');
+  const bloco = (ic, t, itens, vazio) => `<div class="sst-card"><h3>${SST.ic(ic, 16)}${t}</h3><ul class="lista-alerta">${itens.join('') || `<li style="color:var(--cinza)">${vazio}</li>`}</ul></div>`;
+  $('alertas').innerHTML =
+    bloco('repeat-2', 'Trocas de EPI vencidas ou próximas', trocas.slice(0, 15).map(({ c, p }) => `<li><span><a href="epi-ficha.html?c=${c.id}">${esc(c.nome)}</a><br><small style="color:var(--cinza)">${esc(p.nome)} · entregue em ${SST.dataBR(p.data)}</small></span><span class="marca-st ${p.st.cls}">${p.st.txt}</span></li>`), 'Nenhuma troca vencida.') +
+    bloco('badge-check', 'CA vencido ou vencendo', caRuim.map(e => `<li><span>${esc(e.nome)}<br><small style="color:var(--cinza)">CA ${esc(e.ca || '—')}</small></span><span class="marca-st ${statusCA(e).cls}">${statusCA(e).txt}</span></li>`), 'Todos os CAs estão válidos.') +
+    bloco('boxes', 'Estoque abaixo do mínimo', baixo.map(e => `<li><span>${esc(e.nome)}</span><span class="marca-st aviso">${saldoDe(e.id)} de ${e.estoque_minimo}</span></li>`), 'Nenhum item abaixo do mínimo.') +
+    bloco('file-signature', 'Entregas em papel sem a ficha anexada', fichas.slice(0, 15).map(e => { const c = colabPor(e.colaborador_id) || {}; return `<li><span><a href="epi-ficha.html?c=${e.colaborador_id}">${esc(c.nome || '?')}</a><br><small style="color:var(--cinza)">${SST.dataBR(e.data)} · ${e.itens.length} item(ns)</small></span><a class="btn pequeno" href="epi-ficha.html?c=${e.colaborador_id}#anexar">Anexar</a></li>`; }), 'Nenhuma pendência.');
+}
+
+// ── Entregar ──────────────────────────────────────────────────────
+let alvo = null, assinatura = null;
+function iniciarEntrega() {
+  MOD.buscaSugestao($('e-busca'), () => colabs.filter(c => c.ativo).map(c => ({ id: c.id, t: c.nome, s: [c.matricula && 'Mat. ' + c.matricula, (funcaoPor(c.funcao_id) || {}).nome, unidadeNome(c.unidade)].filter(Boolean).join(' · ') })), i => escolherColab(i.id));
+  $('e-novo-colab').onclick = async e => { e.preventDefault(); const c = await editarColab(); if (c) escolherColab(c.id); };
+  $('e-unidade').innerHTML = unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join('');
+  MOD.mascaraData($('e-data'));
+  $('e-add').onclick = () => linhaItem();
+  $('e-termo').textContent = TERMO;
+  document.querySelectorAll('input[name=assin]').forEach(r => r.onchange = mostrarAssin);
+  assinatura = MOD.quadroAssinatura($('e-canvas'));
+  $('e-limpar').onclick = e => { e.preventDefault(); assinatura.limpar(); };
+  $('e-cancelar').onclick = limparEntrega;
+  $('e-confirmar').onclick = confirmarEntrega;
+}
+function escolherColab(id) {
+  alvo = colabPor(id); if (!alvo) return;
+  $('e-busca').value = alvo.nome;
+  const f = funcaoPor(alvo.funcao_id), ps = posse(alvo.id);
+  const kit = kits.filter(k => k.funcao_id === alvo.funcao_id).map(k => epiPor(k.epi_id)).filter(Boolean);
+  $('e-colab').innerHTML = `<div class="sst-card colab-card">
+    <div class="av">${esc(SST.iniciais(alvo.nome))}</div>
+    <div style="flex:1">
+      <h3>${esc(alvo.nome)}</h3>
+      <p>${[alvo.matricula && 'Matrícula ' + esc(alvo.matricula), f ? esc(f.nome) : 'sem função cadastrada', esc(unidadeNome(alvo.unidade))].filter(Boolean).join(' · ')}</p>
+      ${ps.length ? `<div class="kit">${ps.map(p => `<span class="marca-st ${p.st ? p.st.cls : 'neutro'}" title="Entregue em ${SST.dataBR(p.data)}">${esc(p.nome)}${p.st ? ' · troca ' + (p.st.cls === 'ok' ? SST.dataBR(p.troca) : p.st.txt) : ''}</span>`).join('')}</div>` : '<p>Nenhum EPI entregue ainda.</p>'}
+      ${kit.length ? `<div style="margin-top:10px"><button class="btn pequeno" type="button" id="e-kit">${SST.ic('package-plus', 14)}<span>Adicionar kit da função (${kit.length})</span></button></div>` : ''}
+    </div>
+    <a class="btn pequeno" href="epi-ficha.html?c=${alvo.id}">${SST.ic('file-text', 14)}<span>Ficha</span></a>
+  </div>`;
+  if ($('e-kit')) $('e-kit').onclick = () => {
+    $('e-itens').innerHTML = '';
+    kits.filter(k => k.funcao_id === alvo.funcao_id).forEach(k => {
+      const ja = ps.find(p => p.epi_id === k.epi_id);
+      linhaItem({ epi_id: k.epi_id, qtd: k.quantidade, motivo: ja ? (ja.st && ja.st.cls !== 'ok' ? 'Troca periódica' : 'Troca por desgaste') : 'Primeira entrega' });
+    });
+  };
+  $('e-resto').hidden = false;
+  $('e-data').value = SST.hojeBR();
+  $('e-unidade').value = alvo.unidade || unidades[0].sigla;
+  if (!$('e-itens').children.length) linhaItem();
+  mostrarAssin();
+  setTimeout(() => assinatura.limpar(), 50);
+}
+function linhaItem(v = {}) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><select data-i="epi"><option value="">Escolha o EPI…</option>${epis.filter(e => e.ativo || e.id === v.epi_id).map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</select></td>
+    <td class="ca">—</td>
+    <td><input data-i="qtd" type="number" min="1" value="${v.qtd || 1}"></td>
+    <td><select data-i="motivo">${MOTIVOS.map(m => `<option ${m === v.motivo ? 'selected' : ''}>${m}</option>`).join('')}</select></td>
+    <td><button type="button" class="btn pequeno perigo" title="Remover">${SST.ic('trash-2', 14)}</button></td>`;
+  const sel = tr.querySelector('[data-i=epi]');
+  const atual = () => {
+    const e = epiPor(sel.value), td = tr.querySelector('.ca');
+    if (!e) { td.innerHTML = '—'; return; }
+    const st = statusCA(e), sd = saldoDe(e.id, $('e-unidade').value);
+    td.innerHTML = `${esc(e.ca || 'sem CA')} <span class="marca-st ${st.cls}" style="margin-left:4px">${st.cls === 'ok' ? 'válido' : st.txt}</span><br><small style="color:${sd > 0 ? 'var(--cinza)' : 'var(--grave)'}">estoque: ${sd}</small>`;
+    if (!v.motivo) {
+      const ja = alvo && posse(alvo.id).find(p => p.epi_id === e.id);
+      tr.querySelector('[data-i=motivo]').value = ja ? 'Troca por desgaste' : 'Primeira entrega';
+    }
+  };
+  sel.value = v.epi_id || ''; sel.onchange = atual; atual();
+  tr.querySelector('button').onclick = () => tr.remove();
+  $('e-itens').appendChild(tr);
+}
+async function mostrarAssin() {
+  const t = document.querySelector('input[name=assin]:checked').value;
+  $('e-assin-tela').hidden = t !== 'tela';
+  $('e-assin-senha').hidden = t !== 'senha';
+  if (t === 'tela') setTimeout(() => assinatura.limpar(), 30);
+  if (t === 'senha' && alvo) {
+    const { data: tem } = await sb.rpc('tem_senha_epi', { p_colab: alvo.id });
+    $('e-assin-senha').innerHTML = tem
+      ? `<div class="campo"><label>Senha do colaborador</label><input id="e-senha" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Digitada pelo próprio colaborador"></div>`
+      : `<div class="alerta info">${esc(SST.primeiroNome(alvo.nome))} ainda não tem senha. Peça para ele criar uma agora (4 a 6 números).</div>
+         <div class="grade"><div class="campo"><label>Nova senha</label><input id="e-senha" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+         <div class="campo"><label>Repita a senha</label><input id="e-senha2" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div></div>`;
+  }
+}
+function limparEntrega() {
+  alvo = null; $('e-busca').value = ''; $('e-colab').innerHTML = ''; $('e-itens').innerHTML = ''; $('e-resto').hidden = true;
+  document.querySelector('input[name=assin][value=tela]').checked = true;
+}
+async function confirmarEntrega() {
+  if (!alvo) return toast('Escolha o colaborador.', 'erro');
+  const data = SST.dataISO($('e-data').value);
+  if (!data) return toast('Data da entrega inválida.', 'erro');
+  const itens = [...$('e-itens').children].map(tr => {
+    const e = epiPor(tr.querySelector('[data-i=epi]').value);
+    return e && { epi_id: e.id, nome: e.nome, ca: e.ca, validade_ca: e.validade_ca, qtd: Math.max(1, +tr.querySelector('[data-i=qtd]').value || 1), motivo: tr.querySelector('[data-i=motivo]').value };
+  }).filter(Boolean);
+  if (!itens.length) return toast('Inclua pelo menos um EPI.', 'erro');
+  const vencidos = itens.filter(i => { const e = epiPor(i.epi_id); return !e.ca || (e.validade_ca && MOD.diasAte(e.validade_ca) < 0); });
+  if (vencidos.length && !confirm(`Atenção: ${vencidos.map(i => i.nome).join(', ')} está com CA vencido ou sem CA. A NR-6 proíbe fornecer EPI sem CA válido.\n\nRegistrar mesmo assim?`)) return;
+  const tipo = document.querySelector('input[name=assin]:checked').value;
+  const linha = { colaborador_id: alvo.id, data, itens, assinatura: tipo, termo: TERMO, unidade: $('e-unidade').value };
+  const b = $('e-confirmar'); b.disabled = true;
+  try {
+    if (tipo === 'tela') {
+      if (assinatura.vazio()) throw new Error('O colaborador precisa assinar no quadro.');
+      const caminho = `${alvo.id}/assin-${crypto.randomUUID()}.png`;
+      const { error } = await sb.storage.from('epi').upload(caminho, await assinatura.png(), { contentType: 'image/png' });
+      if (error) throw error;
+      linha.arquivo = caminho;
+    }
+    if (tipo === 'senha') {
+      const s = ($('e-senha') || {}).value || '';
+      if ($('e-senha2')) {
+        if (!/^\d{4,6}$/.test(s)) throw new Error('A senha precisa ter de 4 a 6 números.');
+        if (s !== $('e-senha2').value) throw new Error('As duas senhas não conferem.');
+        const { error } = await sb.rpc('definir_senha_epi', { p_colab: alvo.id, p_nova: s });
+        if (error) throw error;
+      }
+      linha.senha = s;
+    }
+    const { data: ent, error } = await sb.from('entregas_epi').insert(linha).select('id').single();
+    if (error) throw error;
+    toast(`Entrega registrada para ${alvo.nome}.`, 'ok', 4000);
+    const id = alvo.id;
+    await carregar(); desenharTudo(); limparEntrega();
+    if (tipo === 'ficha') window.open(`epi-ficha.html?c=${id}&recibo=${ent.id}`, '_blank');
+    else location.href = `epi-ficha.html?c=${id}`;
+  } catch (e) { toast(traduzErro(e), 'erro', 6000); }
+  finally { b.disabled = false; }
+}
+
+// ── Colaboradores ─────────────────────────────────────────────────
+function desenharColabs() {
+  const termos = MOD.norm($('c-busca').value).split(/\s+/).filter(Boolean);
+  const un = $('c-unidade').value, fu = $('c-funcao').value, sit = $('c-sit').value;
+  let l = colabs.filter(c => sit === 'inativos' ? !c.ativo : c.ativo)
+    .filter(c => (!un || c.unidade === un) && (!fu || c.funcao_id === fu))
+    .filter(c => termos.every(t => MOD.norm([c.nome, c.matricula, c.cpf, (funcaoPor(c.funcao_id) || {}).nome].join(' ')).includes(t)))
+    .map(c => ({ c, ps: posse(c.id), ult: entregas.find(e => e.colaborador_id === c.id) }));
+  if (sit === 'troca') l = l.filter(x => x.ps.some(p => p.st && p.st.cls === 'ruim'));
+  if (sit === 'sem') l = l.filter(x => !x.ult);
+  if (sit === 'cpf') l = l.filter(x => !x.c.cpf || !x.c.matricula);
+  $('c-tabela').innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Colaborador</th><th>Função</th><th>Unidade</th><th>Última entrega</th><th>Trocas</th><th></th></tr></thead><tbody>
+    ${l.slice(0, 400).map(({ c, ps, ult }) => {
+      const venc = ps.filter(p => p.st && p.st.cls === 'ruim').length, prox = ps.filter(p => p.st && p.st.cls === 'aviso').length;
+      return `<tr data-c="${c.id}"><td><b>${esc(c.nome)}</b><span class="sub">${[c.matricula && 'Mat. ' + esc(c.matricula), c.cpf && MOD.fmtCpf(c.cpf)].filter(Boolean).join(' · ') || '<span style="color:#b45309">sem matrícula / CPF</span>'}</span></td>
+        <td>${esc((funcaoPor(c.funcao_id) || {}).nome || '—')}</td><td>${esc(unidadeNome(c.unidade))}</td>
+        <td>${ult ? SST.dataBR(ult.data) : '<span class="marca-st aviso">nunca recebeu</span>'}</td>
+        <td>${venc ? `<span class="marca-st ruim">${venc} vencida(s)</span>` : prox ? `<span class="marca-st aviso">${prox} próxima(s)</span>` : ps.length ? '<span class="marca-st ok">em dia</span>' : '—'}</td>
+        <td><div class="linha-acoes"><button class="btn pequeno" data-op="entregar">${SST.ic('hard-hat', 14)}<span>Entregar</span></button><button class="btn pequeno" data-op="editar">${SST.ic('pencil', 14)}</button></div></td></tr>`;
+    }).join('')}</tbody></table>${l.length > 400 ? `<div class="rodape-lista">Mostrando 400 de ${l.length}. Use a busca para filtrar.</div>` : ''}` : '<div class="vazio-p">Nenhum colaborador neste filtro.</div>';
+  $('c-tabela').querySelectorAll('tr[data-c]').forEach(tr => {
+    tr.onclick = e => {
+      const op = e.target.closest('[data-op]'), id = tr.dataset.c;
+      if (op && op.dataset.op === 'entregar') { mostrarAba('entregar'); escolherColab(id); return; }
+      if (op && op.dataset.op === 'editar') { editarColab(colabPor(id)); return; }
+      location.href = 'epi-ficha.html?c=' + id;
+    };
+  });
+}
+async function editarColab(c) {
+  const v = await MOD.janela({
+    titulo: c ? 'Editar colaborador' : 'Novo colaborador', valores: c ? { ...c, admissao: SST.dataBR(c.admissao), desligamento: SST.dataBR(c.desligamento), ativo: c.ativo } : { unidade: (unidades[0] || {}).sigla, ativo: true },
+    campos: [
+      { k: 'nome', rot: 'Nome completo', ob: true, inteiro: true },
+      { k: 'matricula', rot: 'Matrícula', dica: 'A mesma do eSocial (S-2200).' },
+      { k: 'cpf', rot: 'CPF', attrs: 'inputmode="numeric" maxlength="14"' },
+      { k: 'funcao_id', rot: 'Função', tipo: 'select', op: [['', '— sem função —'], ...funcoes.filter(f => f.ativo || (c && f.id === c.funcao_id)).map(f => [f.id, f.nome])] },
+      { k: 'unidade', rot: 'Unidade', tipo: 'select', op: unidades.map(u => [u.sigla, u.nome]) },
+      { k: 'setor', rot: 'Setor' },
+      { k: 'admissao', rot: 'Admissão', attrs: 'placeholder="DD/MM/AAAA"' },
+      ...(c ? [{ k: 'desligamento', rot: 'Desligamento', attrs: 'placeholder="DD/MM/AAAA"', dica: 'Preenchido, o colaborador sai da lista de ativos.' }] : [])
+    ],
+    aoAbrir: d => { ['admissao', 'desligamento'].forEach(k => { const el = d.querySelector('#j-' + k); if (el) MOD.mascaraData(el); }); },
+    validar: o => { if (o.cpf && !MOD.cpfValido(o.cpf)) return 'CPF inválido.'; if (o.admissao && !SST.dataISO(o.admissao)) return 'Data de admissão inválida.'; if (o.desligamento && !SST.dataISO(o.desligamento)) return 'Data de desligamento inválida.'; }
+  });
+  if (!v) return null;
+  const linha = { nome: v.nome, matricula: v.matricula, cpf: v.cpf.replace(/\D/g, ''), funcao_id: v.funcao_id || null, unidade: v.unidade, setor: v.setor,
+    admissao: SST.dataISO(v.admissao), ...(c ? { desligamento: SST.dataISO(v.desligamento), ativo: !SST.dataISO(v.desligamento) } : {}) };
+  const q = c ? sb.from('colaboradores').update(linha).eq('id', c.id).select().single() : sb.from('colaboradores').insert(linha).select().single();
+  const { data, error } = await q;
+  if (error) { toast(traduzErro(error), 'erro'); return null; }
+  if (c) Object.assign(c, data); else colabs.push(data);
+  colabs.sort((a, b) => a.nome.localeCompare(b.nome));
+  toast('Colaborador salvo.', 'ok'); desenharTudo();
+  return data;
+}
+async function importarColabs() {
+  const v = await MOD.janela({ titulo: 'Importar colaboradores', largo: true, botao: 'Importar',
+    campos: [{ k: 'txt', rot: 'Cole aqui as linhas da planilha', tipo: 'textarea', inteiro: true, attrs: 'rows="12" style="font-family:Consolas,monospace;font-size:12px"' }],
+    html: `<div class="alerta info" style="margin-top:4px">Uma pessoa por linha, nesta ordem (copie as colunas direto do Excel): <b>Nome · Matrícula · CPF · Função · Sigla da unidade · Admissão</b>.<br>Funções que não existem são criadas. Matrícula já cadastrada atualiza o colaborador em vez de duplicar.<br>Siglas: ${unidades.map(u => `${u.sigla} (${esc(u.nome)})`).join(', ')}</div>` });
+  if (!v || !v.txt) return;
+  const linhas = v.txt.split(/\r?\n/).map(l => l.split(/\t|;/).map(x => x.trim())).filter(l => l[0]);
+  let novos = 0, atual = 0, erros = [];
+  for (const [nome, matricula = '', cpf = '', funcao = '', sigla = '', adm = ''] of linhas) {
+    let funcao_id = null;
+    if (funcao) {
+      let f = funcoes.find(x => MOD.norm(x.nome) === MOD.norm(funcao));
+      if (!f) { const r = await sb.from('funcoes').insert({ nome: funcao }).select().single(); if (r.error) { erros.push(nome + ': ' + traduzErro(r.error)); continue; } f = r.data; funcoes.push(f); }
+      funcao_id = f.id;
+    }
+    const un = unidades.find(u => u.sigla === sigla.toUpperCase());
+    const linha = { nome, matricula, cpf: cpf.replace(/\D/g, ''), funcao_id, unidade: un ? un.sigla : null, admissao: SST.dataISO(adm) };
+    const ex = matricula && colabs.find(c => c.matricula === matricula);
+    const r = ex ? await sb.from('colaboradores').update(linha).eq('id', ex.id) : await sb.from('colaboradores').insert(linha);
+    if (r.error) erros.push(nome + ': ' + traduzErro(r.error)); else ex ? atual++ : novos++;
+  }
+  await carregar(); desenharTudo();
+  toast(`${novos} incluído(s), ${atual} atualizado(s)${erros.length ? `, ${erros.length} com erro` : ''}.`, erros.length ? 'erro' : 'ok', 6000);
+  if (erros.length) console.warn(erros);
+}
+
+// ── EPIs ──────────────────────────────────────────────────────────
+function desenharEpis() {
+  const termos = MOD.norm($('p-busca').value).split(/\s+/).filter(Boolean);
+  const l = epis.filter(e => termos.every(t => MOD.norm([e.nome, e.ca, e.tipo, e.fabricante].join(' ')).includes(t)));
+  $('p-tabela').innerHTML = l.length ? `<table class="tabela"><thead><tr><th>EPI</th><th>CA</th><th>Validade do CA</th><th>Troca a cada</th><th class="num-r">Estoque</th><th></th></tr></thead><tbody>
+    ${l.map(e => { const st = statusCA(e), sd = saldoDe(e.id); return `<tr data-p="${e.id}" class="${e.ativo ? '' : 'inativa'}" style="${e.ativo ? '' : 'opacity:.55'}">
+      <td><b>${esc(e.nome)}</b><span class="sub">${[e.tipo, e.fabricante].filter(Boolean).map(esc).join(' · ')}${e.ativo ? '' : ' · desativado'}</span></td>
+      <td class="num">${esc(e.ca || '—')}</td><td><span class="marca-st ${st.cls}">${st.txt}</span></td>
+      <td>${e.troca_dias ? e.troca_dias + ' dias' : '—'}</td>
+      <td class="num-r ${e.estoque_minimo && sd < e.estoque_minimo ? 'saldo-baixo' : ''}" style="text-align:right">${sd}${e.estoque_minimo ? `<span class="sub">mín. ${e.estoque_minimo}</span>` : ''}</td>
+      <td><div class="linha-acoes">${e.ca ? `<a class="btn pequeno" target="_blank" rel="noopener" href="https://consultaca.com/${encodeURIComponent(e.ca)}" title="Abrir o CA">${SST.ic('eye', 14)}</a>` : ''}<button class="btn pequeno" data-op="editar">${SST.ic('pencil', 14)}</button></div></td></tr>`; }).join('')}
+    </tbody></table>` : '<div class="vazio-p">Nenhum EPI cadastrado. Comece pelo botão "Novo EPI".</div>';
+  $('p-tabela').querySelectorAll('tr[data-p]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; editarEpi(epiPor(tr.dataset.p)); });
+}
+async function editarEpi(e) {
+  const v = await MOD.janela({ titulo: e ? 'Editar EPI' : 'Novo EPI', valores: e ? { ...e, validade_ca: SST.dataBR(e.validade_ca), ativo: e.ativo } : { ativo: true },
+    campos: [
+      { k: 'nome', rot: 'Nome do EPI', ob: true, inteiro: true, attrs: 'placeholder="Ex.: Protetor auricular tipo plug"' },
+      { k: 'tipo', rot: 'Tipo', tipo: 'select', op: ['', 'Proteção da cabeça', 'Proteção dos olhos e face', 'Proteção auditiva', 'Proteção respiratória', 'Proteção do tronco', 'Proteção dos membros superiores', 'Proteção dos membros inferiores', 'Proteção do corpo inteiro', 'Proteção contra quedas', 'Creme de proteção', 'Outro'] },
+      { k: 'fabricante', rot: 'Fabricante' },
+      { k: 'ca', rot: 'Número do CA', attrs: 'inputmode="numeric"', dica: 'Confira no site do MTE (botão "Consultar CA").' },
+      { k: 'validade_ca', rot: 'Validade do CA', attrs: 'placeholder="DD/MM/AAAA"' },
+      { k: 'troca_dias', rot: 'Troca periódica (dias)', tipo: 'number', attrs: 'min="0"', dica: 'Em branco: sem troca programada.' },
+      { k: 'estoque_minimo', rot: 'Estoque mínimo (total)', tipo: 'number', attrs: 'min="0"' },
+      ...(e ? [{ k: 'ativo', rot: 'Situação', tipo: 'check', texto: 'Disponível para entrega' }] : [])
+    ],
+    aoAbrir: d => MOD.mascaraData(d.querySelector('#j-validade_ca')),
+    validar: o => { if (o.validade_ca && !SST.dataISO(o.validade_ca)) return 'Validade do CA inválida.'; }
+  });
+  if (!v) return;
+  const linha = { nome: v.nome, tipo: v.tipo, fabricante: v.fabricante, ca: v.ca.replace(/\D/g, ''), validade_ca: SST.dataISO(v.validade_ca),
+    troca_dias: v.troca_dias ? +v.troca_dias : null, estoque_minimo: +v.estoque_minimo || 0, ...(e ? { ativo: v.ativo } : {}) };
+  const { data, error } = e ? await sb.from('epis').update(linha).eq('id', e.id).select().single() : await sb.from('epis').insert(linha).select().single();
+  if (error) return toast(traduzErro(error), 'erro');
+  if (e) Object.assign(e, data); else epis.push(data);
+  epis.sort((a, b) => a.nome.localeCompare(b.nome));
+  toast('EPI salvo.', 'ok'); desenharTudo();
+}
+
+// ── Estoque ───────────────────────────────────────────────────────
+function desenharEstoque() {
+  const un = $('s-unidade').value;
+  const uns = un ? unidades.filter(u => u.sigla === un) : unidades.filter(u => saldos.some(s => s.unidade === u.sigla));
+  const ativos = epis.filter(e => e.ativo);
+  $('s-saldo').innerHTML = ativos.length ? `<table class="tabela estoque-tab compacta"><thead><tr><th>EPI</th>${uns.map(u => `<th class="num-r">${esc(u.sigla)}</th>`).join('')}<th class="num-r">Total</th></tr></thead><tbody>
+    ${ativos.map(e => { const tot = saldoDe(e.id, un); return `<tr class="sem-clique"><td>${esc(e.nome)}<span class="sub">CA ${esc(e.ca || '—')}</span></td>${uns.map(u => `<td class="num-r">${saldoDe(e.id, u.sigla) || '·'}</td>`).join('')}<td class="num-r ${e.estoque_minimo && tot < e.estoque_minimo ? 'saldo-baixo' : ''}"><b>${tot}</b></td></tr>`; }).join('')}
+    </tbody></table>` : '<div class="vazio-p">Cadastre os EPIs primeiro.</div>';
+  const rot = { entrada: ['Entrada', 'ok'], saida: ['Entrega', 'info'], devolucao: ['Devolução', 'neutro'], ajuste: ['Ajuste', 'aviso'], descarte: ['Descarte', 'ruim'] };
+  const ml = movs.filter(m => !un || m.unidade === un);
+  $('s-movs').innerHTML = ml.length ? `<table class="tabela compacta"><thead><tr><th>Data</th><th>Movimento</th><th>EPI</th><th>Unidade</th><th class="num-r">Qtd.</th><th>Observação</th></tr></thead><tbody>
+    ${ml.map(m => `<tr class="sem-clique"><td>${SST.dataBR(m.data)}</td><td><span class="marca-st ${rot[m.tipo][1]}">${rot[m.tipo][0]}</span></td><td>${esc((epiPor(m.epi_id) || {}).nome || '?')}</td><td>${esc(unidadeNome(m.unidade))}</td><td class="num-r">${m.quantidade}</td><td>${esc(m.obs)}</td></tr>`).join('')}</tbody></table>` : '<div class="vazio-p">Nenhuma movimentação ainda.</div>';
+}
+async function movimentar(tipoPadrao) {
+  const entrada = tipoPadrao === 'entrada';
+  const v = await MOD.janela({ titulo: entrada ? 'Entrada no estoque' : 'Ajuste ou descarte',
+    valores: { unidade: $('s-unidade').value || (unidades[0] || {}).sigla, data: SST.hojeBR(), tipo: entrada ? 'entrada' : 'descarte' },
+    campos: [
+      { k: 'epi_id', rot: 'EPI', tipo: 'select', ob: true, inteiro: true, op: [['', 'Escolha…'], ...epis.filter(e => e.ativo).map(e => [e.id, `${e.nome} (CA ${e.ca || '—'})`])] },
+      ...(entrada ? [] : [{ k: 'tipo', rot: 'Tipo', tipo: 'select', op: [['descarte', 'Descarte (sai do estoque)'], ['ajuste', 'Ajuste de inventário (+ ou −)']] }]),
+      { k: 'unidade', rot: 'Unidade', tipo: 'select', op: unidades.map(u => [u.sigla, u.nome]) },
+      { k: 'quantidade', rot: 'Quantidade', tipo: 'number', ob: true, dica: entrada ? '' : 'No ajuste, use número negativo para retirar.' },
+      { k: 'data', rot: 'Data' },
+      { k: 'obs', rot: entrada ? 'Nota fiscal / fornecedor' : 'Motivo', inteiro: true }
+    ], aoAbrir: d => MOD.mascaraData(d.querySelector('#j-data')),
+    validar: o => { if (!SST.dataISO(o.data)) return 'Data inválida.'; if (!+o.quantidade) return 'Informe a quantidade.'; if ((o.tipo || 'entrada') !== 'ajuste' && +o.quantidade < 0) return 'A quantidade deve ser positiva.'; }
+  });
+  if (!v) return;
+  const { error } = await sb.from('epi_movimentos').insert({ epi_id: v.epi_id, unidade: v.unidade, tipo: v.tipo || 'entrada', quantidade: +v.quantidade, data: SST.dataISO(v.data), obs: v.obs });
+  if (error) return toast(traduzErro(error), 'erro');
+  toast('Movimentação registrada.', 'ok'); await carregar(); desenharTudo();
+}
+
+// ── Funções ───────────────────────────────────────────────────────
+function desenharFuncoes() {
+  $('f-tabela').innerHTML = funcoes.length ? `<table class="tabela"><thead><tr><th>Função</th><th>Setor</th><th>Kit de EPI</th><th class="num-r">Colaboradores</th><th></th></tr></thead><tbody>
+    ${funcoes.map(f => { const k = kits.filter(x => x.funcao_id === f.id).map(x => epiPor(x.epi_id)).filter(Boolean); return `<tr data-f="${f.id}" style="${f.ativo ? '' : 'opacity:.55'}">
+      <td><b>${esc(f.nome)}</b>${f.cbo ? `<span class="sub">CBO ${esc(f.cbo)}</span>` : ''}</td><td>${esc(f.setor || '—')}</td>
+      <td style="font-size:12px">${k.map(e => esc(e.nome)).join(', ') || '<span style="color:var(--cinza)">sem kit</span>'}</td>
+      <td class="num-r" style="text-align:right">${colabs.filter(c => c.ativo && c.funcao_id === f.id).length}</td>
+      <td><button class="btn pequeno">${SST.ic('pencil', 14)}</button></td></tr>`; }).join('')}</tbody></table>` : '<div class="vazio-p">Nenhuma função cadastrada.</div>';
+  $('f-tabela').querySelectorAll('tr[data-f]').forEach(tr => tr.onclick = () => editarFuncao(funcaoPor(tr.dataset.f)));
+}
+async function editarFuncao(f) {
+  const atual = f ? kits.filter(k => k.funcao_id === f.id) : [];
+  const v = await MOD.janela({ titulo: f ? 'Editar função' : 'Nova função', largo: true, valores: f ? { ...f } : { ativo: true },
+    campos: [
+      { k: 'nome', rot: 'Nome da função', ob: true },
+      { k: 'cbo', rot: 'CBO' },
+      { k: 'setor', rot: 'Setor / GHE' },
+      ...(f ? [{ k: 'ativo', rot: 'Situação', tipo: 'check', texto: 'Função em uso' }] : []),
+      { k: 'atividades', rot: 'Descrição das atividades', tipo: 'textarea', inteiro: true, dica: 'Usada no S-2240 (campo "descrição das atividades desempenhadas").' }
+    ],
+    html: `<div class="secao-t" style="margin-top:6px">Kit de EPI da função</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px">
+      ${epis.filter(e => e.ativo).map(e => { const k = atual.find(x => x.epi_id === e.id); return `<label style="display:flex;gap:8px;align-items:center;font-size:13px;border:1px solid var(--borda);border-radius:6px;padding:6px 8px">
+        <input type="checkbox" data-kit="${e.id}" ${k ? 'checked' : ''}><span style="flex:1">${esc(e.nome)}</span><input type="number" min="1" value="${k ? k.quantidade : 1}" data-q="${e.id}" style="width:56px;padding:4px;border:1px solid #cfd5dd;border-radius:5px" title="Quantidade"></label>`; }).join('') || '<span style="color:var(--cinza);font-size:13px">Cadastre os EPIs primeiro.</span>'}</div>`,
+    aoAbrir: d => window._dlgFuncao = d
+  });
+  if (!v) return;
+  const d = window._dlgFuncao;
+  const marcados = [...d.querySelectorAll('[data-kit]:checked')].map(i => ({ epi_id: i.dataset.kit, quantidade: Math.max(1, +d.querySelector(`[data-q="${i.dataset.kit}"]`).value || 1) }));
+  const linha = { nome: v.nome, cbo: v.cbo, setor: v.setor, atividades: v.atividades, ...(f ? { ativo: v.ativo } : {}) };
+  const { data, error } = f ? await sb.from('funcoes').update(linha).eq('id', f.id).select().single() : await sb.from('funcoes').insert(linha).select().single();
+  if (error) return toast(traduzErro(error), 'erro');
+  const fid = data.id;
+  const remover = atual.filter(a => !marcados.some(m => m.epi_id === a.epi_id));
+  for (const r of remover) await sb.from('funcao_epis').delete().eq('funcao_id', fid).eq('epi_id', r.epi_id);
+  for (const m of marcados) {
+    const ex = atual.find(a => a.epi_id === m.epi_id);
+    if (!ex) await sb.from('funcao_epis').insert({ funcao_id: fid, ...m });
+    else if (ex.quantidade !== m.quantidade) await sb.from('funcao_epis').update({ quantidade: m.quantidade }).eq('funcao_id', fid).eq('epi_id', m.epi_id);
+  }
+  toast('Função salva.', 'ok'); await carregar(); desenharTudo();
+}
+
+function desenharTudo() { desenharGeral(); desenharColabs(); desenharEpis(); desenharEstoque(); desenharFuncoes(); }
+let mostrarAba;
+(async function () {
+  try { eu = await SST.exigirLogin(); } catch (e) { return; }
+  admin = eu.papel === 'admin';
+  await SST.barra(eu, 'epi');
+  try { await carregar(); } catch (e) { $('carregando').innerHTML = `<div class="vazio">${esc(traduzErro(e))}</div>`; return; }
+  $('carregando').remove();
+  const opUn = unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join('');
+  $('c-unidade').insertAdjacentHTML('beforeend', opUn); $('s-unidade').insertAdjacentHTML('beforeend', opUn);
+  $('c-funcao').insertAdjacentHTML('beforeend', funcoes.map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join(''));
+  ['c-busca', 'c-unidade', 'c-funcao', 'c-sit'].forEach(id => $(id).addEventListener(id === 'c-busca' ? 'input' : 'change', desenharColabs));
+  $('p-busca').addEventListener('input', desenharEpis); $('s-unidade').addEventListener('change', desenharEstoque);
+  $('c-novo').onclick = () => editarColab(); $('c-importar').onclick = importarColabs; $('p-novo').onclick = () => editarEpi(); $('f-novo').onclick = () => editarFuncao();
+  $('s-entrada').onclick = () => movimentar('entrada'); $('s-ajuste').onclick = () => movimentar('ajuste');
+  $('c-csv').onclick = () => MOD.csv(`colaboradores-epi-${SST.hojeISO()}.csv`, ['Nome', 'Matrícula', 'CPF', 'Função', 'Unidade', 'Última entrega', 'Trocas vencidas'],
+    colabs.filter(c => c.ativo).map(c => { const ps = posse(c.id), u = entregas.find(e => e.colaborador_id === c.id); return [c.nome, c.matricula, MOD.fmtCpf(c.cpf), (funcaoPor(c.funcao_id) || {}).nome, unidadeNome(c.unidade), u ? SST.dataBR(u.data) : '', ps.filter(p => p.st && p.st.cls === 'ruim').map(p => p.nome).join(', ')]; }));
+  iniciarEntrega();
+  mostrarAba = MOD.abas($('abas'), k => { if (k === 'entregar' && alvo) setTimeout(() => assinatura.limpar(), 30); });
+  document.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => mostrarAba(b.dataset.ir));
+  desenharTudo();
+  const c = SST.param('entregar'); if (c && colabPor(c)) { mostrarAba('entregar'); escolherColab(c); }
+})();
+</script>
+</body>
+</html>

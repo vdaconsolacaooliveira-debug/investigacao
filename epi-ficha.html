@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ficha de EPI — Sistema SST</title>
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
+<style>
+  .sst-main { max-width: 1060px; }
+  .folha { padding: 26px 30px; }
+  .cab-ficha { display: flex; align-items: center; gap: 18px; border-bottom: 2px solid var(--azul); padding-bottom: 14px; margin-bottom: 16px; }
+  .cab-ficha img { height: 52px; }
+  .cab-ficha h2 { margin: 0; font-size: 18px; color: var(--azul); }
+  .cab-ficha p { margin: 2px 0 0; font-size: 12px; color: var(--cinza); }
+  .cab-ficha .cod { margin-left: auto; text-align: right; font-size: 11px; color: var(--cinza); }
+  .dados { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px 18px; font-size: 13px; margin-bottom: 14px; }
+  .dados div span { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--cinza); }
+  table.ficha { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.ficha th { background: var(--azul); color: #fff; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; padding: 7px 8px; text-align: left; }
+  table.ficha td { border-bottom: 1px solid #e5e7eb; padding: 7px 8px; vertical-align: middle; }
+  table.ficha tr.grupo td { border-top: 2px solid #cfd5dd; }
+  .assin-img { height: 46px; max-width: 170px; object-fit: contain; display: block; }
+  .conf { font-size: 11px; color: var(--cinza); }
+  .termo-f { font-size: 11.5px; color: #374151; line-height: 1.5; border: 1px solid var(--borda); border-radius: 6px; padding: 10px 12px; margin: 16px 0; background: #fafbfc; }
+  .assinaturas { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 46px; font-size: 12px; text-align: center; }
+  .assinaturas div { border-top: 1px solid #111; padding-top: 6px; }
+  @media print {
+    body { background: #fff; }
+    .folha { padding: 0; border: 0; }
+    .recibo-só .nao-recibo { display: none !important; }
+    table.ficha th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    @page { margin: 14mm; }
+  }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+<main class="sst-main">
+  <div class="sst-titulo sem-impressao">
+    <div><a href="epi.html#colaboradores" style="font-size:12.5px;text-decoration:none">‹ Colaboradores</a><h1 id="titulo">Ficha de EPI</h1><p>Registro individual de fornecimento de EPI (NR-6).</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap" id="botoes"></div>
+  </div>
+  <div id="pendencias" class="sem-impressao"></div>
+  <div class="sst-card folha" id="folha"><div class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div></div>
+</main>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script src="js/modulos.js"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST;
+const $ = id => document.getElementById(id);
+let c, entregas = [], devols = [], urls = {}, epis = [];
+const FORMA = { tela: 'Assinatura na tela', senha: 'Senha pessoal', ficha: 'Ficha em papel' };
+
+async function carregar(id) {
+  const [a, b, d, e] = await Promise.all([
+    sb.from('colaboradores').select('*, funcoes(nome,setor), unidades(nome)').eq('id', id).maybeSingle(),
+    sb.from('entregas_epi').select('*').eq('colaborador_id', id).order('data').order('criado_em'),
+    sb.from('devolucoes_epi').select('*').eq('colaborador_id', id).order('data'),
+    sb.from('epis').select('id,nome,ca,troca_dias').order('nome')
+  ]);
+  if (a.error || b.error || d.error) throw (a.error || b.error || d.error);
+  c = a.data; entregas = b.data; devols = d.data; epis = e.data || [];
+  const caminhos = entregas.map(x => x.arquivo).filter(Boolean);
+  urls = {};
+  if (caminhos.length) {
+    const { data } = await sb.storage.from('epi').createSignedUrls(caminhos, 3600);
+    (data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
+  }
+}
+
+function confirmacao(e) {
+  if (e.assinatura === 'tela') return e.arquivo && urls[e.arquivo] ? `<img class="assin-img" src="${urls[e.arquivo]}" alt="Assinatura"><div class="conf">assinado na tela · ${SST.dataHoraBR(e.criado_em)}</div>` : '<span class="conf">assinatura na tela</span>';
+  if (e.assinatura === 'senha') return `<div style="font-size:12px;font-weight:600;color:var(--verde)">Confirmado com senha pessoal</div><div class="conf">${SST.dataHoraBR(e.validado_em || e.criado_em)}</div>`;
+  if (e.arquivo) return `<a href="${urls[e.arquivo] || '#'}" target="_blank" rel="noopener" style="font-size:12px">Ficha assinada (anexo)</a><div class="conf">papel</div>`;
+  return `<span class="marca-st aviso nao-recibo">ficha não anexada</span><button class="btn pequeno sem-impressao" data-anexar="${e.id}" style="margin-top:4px">${SST.ic('upload', 13)}<span>Anexar</span></button>`;
+}
+
+function desenhar(reciboId) {
+  const so = reciboId ? entregas.filter(e => e.id === reciboId) : entregas;
+  document.body.classList.toggle('recibo-só', !!reciboId);
+  $('titulo').textContent = c.nome;
+  document.title = 'Ficha de EPI — ' + c.nome;
+  const linhas = so.map(e => e.itens.map((it, i) => `<tr class="${i === 0 ? 'grupo' : ''}">
+      ${i === 0 ? `<td rowspan="${e.itens.length}">${SST.dataBR(e.data)}</td>` : ''}
+      <td>${esc(it.nome)}</td><td>${esc(it.ca || '—')}</td><td style="text-align:center">${it.qtd || 1}</td><td>${esc(it.motivo || '')}</td>
+      ${i === 0 ? `<td rowspan="${e.itens.length}">${confirmacao(e)}<div class="conf">entregue por ${esc(e.entregue_por_nome || '—')}</div></td>` : ''}</tr>`).join('')).join('');
+  const dev = !reciboId && devols.length ? `<div class="secao-t" style="margin-top:22px">Devoluções e trocas</div><table class="ficha"><thead><tr><th>Data</th><th>EPI</th><th>CA</th><th>Qtd.</th><th>Motivo</th><th>Destino</th></tr></thead><tbody>
+    ${devols.map(d => `<tr><td>${SST.dataBR(d.data)}</td><td>${esc(d.epi_nome)}</td><td>${esc(d.ca || '—')}</td><td style="text-align:center">${d.quantidade}</td><td>${esc(d.motivo)}</td><td>${{ descarte: 'Descarte', estoque: 'Voltou ao estoque', higienizacao: 'Higienização' }[d.destino]}</td></tr>`).join('')}</tbody></table>` : '';
+  const termo = (so[so.length - 1] || {}).termo || 'Declaro que recebi gratuitamente os EPIs relacionados, fui orientado(a) sobre o uso adequado, guarda e conservação, e me comprometo a usá-los conforme a NR-6.';
+  $('folha').innerHTML = `
+    <div class="cab-ficha"><img src="img/logo-db.png" alt="DB Agronegócios"><div><h2>${reciboId ? 'Recibo de entrega de EPI' : 'Ficha de controle de EPI'}</h2><p>DB Agronegócios · Segurança do Trabalho</p></div>
+      <div class="cod">Emitida em ${SST.dataHoraBR(new Date().toISOString())}</div></div>
+    <div class="dados">
+      <div><span>Colaborador</span><b>${esc(c.nome)}</b></div>
+      <div><span>Matrícula</span>${esc(c.matricula || '—')}</div>
+      <div><span>CPF</span>${esc(MOD.fmtCpf(c.cpf) || '—')}</div>
+      <div><span>Função</span>${esc((c.funcoes || {}).nome || '—')}</div>
+      <div><span>Unidade</span>${esc((c.unidades || {}).nome || '—')}</div>
+      <div><span>Admissão</span>${SST.dataBR(c.admissao) || '—'}</div>
+    </div>
+    ${so.length ? `<table class="ficha"><thead><tr><th style="width:90px">Data</th><th>EPI</th><th style="width:80px">CA</th><th style="width:50px">Qtd.</th><th>Motivo</th><th style="width:200px">Confirmação do colaborador</th></tr></thead><tbody>${linhas}</tbody></table>` : '<div class="vazio-p">Nenhuma entrega registrada.</div>'}
+    ${dev}
+    <div class="termo-f">${esc(termo)}</div>
+    ${reciboId && so[0] && so[0].assinatura === 'ficha' ? `<div class="assinaturas"><div>${esc(c.nome)}<br><small>Colaborador</small></div><div>${esc(so[0].entregue_por_nome || '')}<br><small>Responsável pela entrega</small></div></div>` : ''}`;
+  $('folha').querySelectorAll('[data-anexar]').forEach(b => b.onclick = () => anexar(b.dataset.anexar));
+  const pend = entregas.filter(e => e.assinatura === 'ficha' && !e.arquivo);
+  $('pendencias').innerHTML = pend.length && !reciboId ? `<div class="alerta info">${pend.length} entrega(s) em papel ainda sem a ficha assinada anexada. Use o botão "Anexar" na linha da entrega (foto ou PDF).</div>` : '';
+}
+
+function anexar(id) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*,application/pdf'; inp.capture = 'environment';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      let blob = f, ext = 'pdf';
+      if (f.type.startsWith('image/')) { blob = await SST.comprimirImagem(f, 2000, 0.82); ext = 'jpg'; }
+      const caminho = `${c.id}/ficha-${id}.${ext}`;
+      const { error } = await sb.storage.from('epi').upload(caminho, blob, { contentType: ext === 'pdf' ? 'application/pdf' : 'image/jpeg', upsert: false });
+      if (error) throw error;
+      const { error: e2 } = await sb.from('entregas_epi').update({ arquivo: caminho }).eq('id', id);
+      if (e2) throw e2;
+      toast('Ficha assinada anexada.', 'ok');
+      await carregar(c.id); desenhar();
+    } catch (e) { toast(traduzErro(e), 'erro', 6000); }
+  };
+  inp.click();
+}
+
+async function devolver() {
+  // itens em posse: última entrega de cada EPI sem devolução posterior
+  const posse = {};
+  entregas.forEach(e => e.itens.forEach(it => { const k = it.epi_id || it.nome; if (!posse[k] || posse[k].data <= e.data) posse[k] = { ...it, data: e.data }; }));
+  devols.forEach(d => { const k = d.epi_id || d.epi_nome; if (posse[k] && d.data >= posse[k].data) delete posse[k]; });
+  const itens = Object.values(posse);
+  if (!itens.length) return toast('Este colaborador não tem EPI em posse para devolver.', 'erro');
+  const v = await MOD.janela({ titulo: 'Registrar devolução', valores: { data: SST.hojeBR(), destino: 'descarte' },
+    campos: [
+      { k: 'item', rot: 'EPI devolvido', tipo: 'select', ob: true, inteiro: true, op: [['', 'Escolha…'], ...itens.map((it, i) => [String(i), `${it.nome} · CA ${it.ca || '—'} · entregue em ${SST.dataBR(it.data)}`])] },
+      { k: 'quantidade', rot: 'Quantidade', tipo: 'number', valor: 1 },
+      { k: 'data', rot: 'Data' },
+      { k: 'destino', rot: 'Destino', tipo: 'select', op: [['descarte', 'Descarte'], ['estoque', 'Volta ao estoque'], ['higienizacao', 'Higienização']] },
+      { k: 'motivo', rot: 'Motivo', tipo: 'select', op: ['Desgaste', 'Dano', 'Troca periódica', 'Desligamento', 'Mudança de função', 'Tamanho inadequado', 'Outro'] }
+    ], aoAbrir: d => MOD.mascaraData(d.querySelector('#j-data')), validar: o => !SST.dataISO(o.data) && 'Data inválida.' });
+  if (!v) return;
+  const it = itens[+v.item];
+  const { error } = await sb.from('devolucoes_epi').insert({ colaborador_id: c.id, epi_id: it.epi_id || null, epi_nome: it.nome, ca: it.ca || '', quantidade: Math.max(1, +v.quantidade || 1), data: SST.dataISO(v.data), destino: v.destino, motivo: v.motivo });
+  if (error) return toast(traduzErro(error), 'erro');
+  toast('Devolução registrada.', 'ok'); await carregar(c.id); desenhar();
+}
+
+(async function () {
+  let eu;
+  try { eu = await SST.exigirLogin(); } catch (e) { return; }
+  await SST.barra(eu, 'epi');
+  const id = SST.param('c'), recibo = SST.param('recibo');
+  try { await carregar(id); } catch (e) { $('folha').innerHTML = `<div class="vazio">${esc(traduzErro(e))}</div>`; return; }
+  if (!c) { $('folha').innerHTML = '<div class="vazio">Colaborador não encontrado.</div>'; return; }
+  $('botoes').innerHTML = `
+    <button class="btn" type="button" id="b-dev">${SST.ic('rotate-ccw')}<span>Registrar devolução</span></button>
+    <button class="btn" type="button" id="b-imp">${SST.ic('printer')}<span>Imprimir ficha</span></button>
+    <a class="btn primario" href="epi.html?entregar=${c.id}">${SST.ic('hard-hat')}<span>Nova entrega</span></a>`;
+  $('b-dev').onclick = devolver;
+  $('b-imp').onclick = () => { desenhar(); setTimeout(() => window.print(), 200); };
+  desenhar(recibo);
+  if (recibo) { await new Promise(r => setTimeout(r, 400)); window.print(); }
+  if (location.hash === '#anexar') { const b = document.querySelector('[data-anexar]'); if (b) b.scrollIntoView({ block: 'center' }); }
+})();
+</script>
+</body>
+</html>

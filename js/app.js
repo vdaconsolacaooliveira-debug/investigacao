@@ -118,49 +118,52 @@
     const el = document.getElementById('sst-appbar') || (() => {
       const d = document.createElement('header'); d.id = 'sst-appbar'; document.body.prepend(d); return d;
     })();
-    el.className = 'sst-appbar';
+    el.className = 'sst-lateral';
+    document.body.classList.add('com-lateral');
     const admin = perfil.papel === 'admin';
-    const links = [
-      // Para o Administrador, o Início é o painel de acompanhamento
-      admin ? ['painel', 'painel.html', 'layout-dashboard', 'Início'] : ['inicio', 'index.html', 'house', 'Início'],
-      ['lista', 'relatorios.html', 'folder-open', 'Investigações'],
-      ['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções'],
-      ['extintores', 'extintores.html', 'fire-extinguisher', 'Extintores'],
-      ['epi', 'epi.html', 'hard-hat', 'EPI']
-    ];
-    if (!admin) links.push(['painel', 'painel.html', 'layout-dashboard', 'Painel']);
     // módulos ainda em construção ficam fora do menu
-    const EM_BREVE = ['inspecoes', 'extintores', 'epi'];
-    for (let i = links.length - 1; i >= 0; i--) if (EM_BREVE.includes(links[i][0])) links.splice(i, 1);
-    const adm = admin ? [['usuarios', 'usuarios.html', 'users', 'Usuários'], ['tecnicos', 'tecnicos.html', 'shield-check', 'Técnicos, gestores e unidades'],
-      ['config', 'configuracoes.html', 'settings', 'Configurações e checklists'], ['historico', 'historico.html', 'history', 'Histórico de alterações']] : [];
-    // páginas de criação marcam o módulo a que pertencem
-    const grupo = { niat: 'lista', '5pq': 'lista', geral: 'lista', inspecao: 'inspecoes', planoinsp: 'inspecoes' }[ativo] || ativo;
-    const admAtivo = adm.some(l => l[0] === ativo);
+    const EM_BREVE = window.SST_EM_BREVE || ['inspecoes', 'extintores'];
+    const secoes = [
+      { t: '', itens: [admin ? ['painel', 'painel.html', 'layout-dashboard', 'Início'] : ['inicio', 'index.html', 'house', 'Início'],
+                       ...(admin ? [] : [['painel', 'painel.html', 'layout-dashboard', 'Painel']])] },
+      { t: 'Investigações', itens: [['lista', 'relatorios.html', 'folder-open', 'Relatórios'], ['niat', 'niat.html', 'file-plus-2', 'Nova NIAT'],
+                                    ['5pq', 'cincoporques.html', 'list-tree', 'Novo 5 Porquês'], ['geral', 'relatorio-geral.html', 'file-text', 'Relatório geral']] },
+      { t: 'Prevenção', mod: 1, itens: [['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções'], ['planoinsp', 'inspecoes.html#plano', 'list-checks', 'Plano de ação'],
+                                ['extintores', 'extintores.html', 'fire-extinguisher', 'Extintores'], ['epi', 'epi.html', 'hard-hat', 'EPI'], ['esocial', 'esocial.html', 'file-spreadsheet', 'eSocial S-2240']] },
+      ...(admin ? [{ t: 'Administração', itens: [['usuarios', 'usuarios.html', 'users', 'Usuários'], ['tecnicos', 'tecnicos.html', 'shield-check', 'Técnicos, gestores e unidades'],
+                       ['config', 'configuracoes.html', 'settings', 'Configurações'], ['historico', 'historico.html', 'history', 'Histórico']] }] : [])
+    ];
+    const ocultos = { inspecoes: ['inspecoes', 'planoinsp'], extintores: ['extintores'], epi: ['epi', 'esocial'] };
+    const esconder = EM_BREVE.flatMap(k => ocultos[k] || [k]);
+    secoes.forEach(sc => sc.itens = sc.itens.filter(l => !esconder.includes(l[0])));
+    const link = ([k, href, ic, t]) => `<a href="${href}" class="${k === ativo ? 'ativo' : ''}" data-k="${k}">${window.ic(ic)}<span>${t}</span>${k === 'usuarios' ? '<span class="badge" id="badge-pend" hidden></span>' : ''}</a>`;
     el.innerHTML = `
-      <a class="marca" href="${admin ? 'painel.html' : 'index.html'}">
-        <img src="img/logo-db.png" alt="DB Agronegócios">
-        <span><b>Sistema SST</b><small>Segurança do Trabalho</small></span>
-      </a>
-      <nav>${links.map(([k, href, ic, t]) =>
-        `<a href="${href}" class="${k === grupo ? 'ativo' : ''}" data-k="${k}">${window.ic(ic)}<span>${t}</span></a>`).join('')}
-        ${adm.length ? `<details class="menu-adm${admAtivo ? ' ativo' : ''}"><summary>${window.ic('settings')}<span>Administração</span><span class="badge" id="badge-pend" hidden></span>${window.ic('chevron-down')}</summary>
-          <div>${adm.map(([k, href, ic, t]) => `<a href="${href}" class="${k === ativo ? 'ativo' : ''}" data-k="${k}">${window.ic(ic)}<span>${t}</span>${k === 'usuarios' ? '<span class="badge" id="badge-pend2" hidden></span>' : ''}</a>`).join('')}</div></details>` : ''}
-      </nav>
+      <div class="lat-topo">
+        <button class="lat-abrir" type="button" aria-label="Abrir menu">${window.ic('menu')}</button>
+        <a class="marca" href="${admin ? 'painel.html' : 'index.html'}">
+          <img src="img/logo-db.png" alt="DB Agronegócios">
+          <span><b>Sistema SST</b><small>Segurança do Trabalho</small></span>
+        </a>
+      </div>
+      <nav>${secoes.filter(sc => sc.itens.length).map(sc => `${sc.t ? `<div class="lat-secao">${sc.t}</div>` : ''}${sc.itens.map(link).join('')}`).join('')}</nav>
       <div class="usuario">
-        <div class="nome-bloco" style="text-align:right">
+        <div class="avatar" title="${esc(perfil.email)}">${esc(iniciais(perfil.nome || perfil.email))}</div>
+        <div class="nome-bloco">
           <div>${esc(perfil.nome || perfil.email)}</div>
           <div class="papel">${admin ? 'Administrador' : 'Usuário padrão'}</div>
         </div>
-        <div class="avatar" title="${esc(perfil.email)}">${esc(iniciais(perfil.nome || perfil.email))}</div>
-        <button class="sair" type="button" title="Sair do sistema">${window.ic('log-out')}<span>Sair</span></button>
+        <button class="sair" type="button" title="Sair do sistema">${window.ic('log-out')}</button>
       </div>`;
+    if (!document.querySelector('.lat-fundo')) {
+      const f = document.createElement('div'); f.className = 'lat-fundo'; document.body.appendChild(f);
+      f.onclick = () => document.body.classList.remove('lat-aberta');
+    }
+    el.querySelector('.lat-abrir').onclick = () => document.body.classList.toggle('lat-aberta');
     el.querySelector('button.sair').onclick = sair;
-    const det = el.querySelector('details.menu-adm');
-    if (det) document.addEventListener('click', e => { if (!det.contains(e.target)) det.open = false; });
     if (admin) {
       const { count } = await sb.from('perfis').select('id', { count: 'exact', head: true }).eq('situacao', 'pendente');
-      ['badge-pend', 'badge-pend2'].forEach(id => { const b = document.getElementById(id); if (b && count) { b.textContent = count; b.hidden = false; } });
+      const b = document.getElementById('badge-pend');
+      if (b && count) { b.textContent = count; b.hidden = false; }
     }
   }
 

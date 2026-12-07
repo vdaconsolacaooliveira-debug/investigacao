@@ -236,7 +236,7 @@ body { font-family: Arial, sans-serif; background: #e8e8e8; color: #1a1a1a; padd
 /* ── SISTEMA: barra de ações ── */
 body { padding: 0; }
 #conteudo { padding: 0 20px 40px; }
-.toolbar { position: sticky; top: 56px; z-index: 40; background: #e8e8e8; padding: 8px 0; margin-bottom: 6px; }
+.toolbar { position: sticky; top: var(--topo, 0px); z-index: 40; background: #e8e8e8; padding: 8px 0; margin-bottom: 6px; }
 .toolbar button, .toolbar select { padding: 7px 10px !important; }
   .toolbar #sev-select { max-width: 175px; }
   .toolbar #situacao { max-width: 190px; }
