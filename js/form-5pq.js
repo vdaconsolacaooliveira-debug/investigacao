@@ -285,7 +285,7 @@ function mostrarNumero() {
   if (!registro.numero) return;
   const n = document.getElementById('num-doc');
   n.textContent = registro.numero; n.className = 'num-doc';
-  document.getElementById('numero-cab').value = registro.numero;
+  document.getElementById('numero-cab').value = SST.seqDe(registro.numero);
   document.getElementById('numero-cab').placeholder = '';
   const un = document.getElementById('unidade');
   un.disabled = true;
@@ -312,7 +312,7 @@ async function salvar() {
   };
   const selResp = document.getElementById('responsavel');
   if (!selResp.hidden && !selResp.disabled) linha.responsavel = selResp.value;
-  const numDigitado = document.getElementById('numero-cab').value.trim().toUpperCase();
+  const numDigitado = document.getElementById('numero-cab').value.replace(/\D/g, '');
   b.disabled = true; b.innerHTML = SST.ic('loader-circle') + '<span>Salvando…</span>';
   try {
     if (!registro.id) {
@@ -324,12 +324,12 @@ async function salvar() {
       document.getElementById('unidade').value = data.unidade;
       if (!selResp.hidden) selResp.value = data.responsavel;
       history.replaceState(null, '', `cincoporques.html?id=${data.id}`);
-      mostrarNumero();
+      mostrarNumero(); sugerirNumero();
     } else {
-      if (numDigitado && numDigitado !== registro.numero) linha.numero = numDigitado;
+      if (numDigitado && +numDigitado !== +SST.seqDe(registro.numero)) linha.numero = numDigitado;
       const { data: atual, error } = await sb.from('relatorios').update(linha).eq('id', registro.id).select('numero').single();
       if (error) throw error;
-      registro.numero = atual.numero; mostrarNumero();
+      registro.numero = atual.numero; mostrarNumero(); sugerirNumero();
     }
     if (linha.niat_id && !paiTravado) { paiTravado = true; atualizarBotaoNiat(); }
     marcarLimpo('Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
@@ -360,19 +360,22 @@ async function carregar(id) {
   paiTravado = !!data.niat_id;
   await carregarNiats(data.niat_id);
   carregandoForm = false;
-  mostrarNumero();
+  mostrarNumero(); sugerirNumero();
   marcarLimpo('Atualizado em ' + SST.dataHoraBR(data.atualizado_em));
   return true;
 }
 
+let campoNum = null;
 async function sugerirNumero() {
   const campo = document.getElementById('numero-cab');
-  if (registro.id) return;
+  if (!campoNum) campoNum = SST.campoNumero(campo, '5pq');
   const un = document.getElementById('unidade').value;
-  if (!un) { campo.placeholder = 'automático'; return; }
   const ano = (SST.dataISO(document.getElementById('data-ocorrencia').value) || SST.hojeISO()).slice(0, 4);
+  campoNum.atualizar(un, ano);
+  if (registro.id) return;
+  if (!un) { campo.placeholder = 'auto'; return; }
   const { data } = await sb.rpc('proximo_numero', { p_tipo: '5pq', p_unidade: un, p_ano: +ano });
-  campo.placeholder = data ? `automático: ${data}` : 'automático';
+  campo.placeholder = SST.seqDe(data) || 'auto';
 }
 
 function mostrarMotivo() {
@@ -399,6 +402,7 @@ function mostrarMotivo() {
   document.getElementById('niat-vinculo').addEventListener('change', async e => {
     atualizarBotaoNiat();
     await puxarDaNiat(e.target.value, false);
+    sugerirNumero();
   });
   window.addEventListener('beforeunload', e => { if (SST.alteracoes.sujo) { e.preventDefault(); e.returnValue = ''; } });
   document.getElementById('situacao').innerHTML = SST.opcoesEtapa('5pq', 'investigacao');
@@ -432,6 +436,7 @@ function mostrarMotivo() {
       carregandoForm = false;
       marcarLimpo(niat ? 'Dados trazidos da NIAT — revise e salve' : 'Novo relatório — o número é gerado ao salvar');
       if (niat) SST.alteracoes.sujo = true;
+      sugerirNumero();
     }
   } catch (e) {
     toast(traduzErro(e), 'erro', 6000);

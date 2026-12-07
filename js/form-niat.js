@@ -27,6 +27,43 @@ function cycleSeverity() { setSeverity(severities[(sevIdx + 1) % severities.leng
 
 // ── Plano de ação (cada ação tem id, prazo e status) ──────────────
 let rowCount = 0;
+let listaTecnicos = [];   // técnicos ativos, para replicar ações
+let replicas = [];        // cópias já criadas (acoes_replicadas) deste relatório
+
+function rotuloStatus(st) { return (SST.STATUS_ACAO[st] || {}).rotulo || st; }
+function desenharReplicar(tr, marcados) {
+  const box = tr.querySelector('.rep-tecs');
+  const sim = (tr.querySelector('input[type=radio]:checked') || {}).value === 'Sim';
+  box.hidden = !sim;
+  if (!sim) return;
+  const un = document.getElementById('unidade').value;
+  const sel = new Set(marcados || [...box.querySelectorAll('input:checked')].map(i => i.value));
+  const ids = new Set(listaTecnicos.map(t => t.id));
+  // técnico desativado que já tinha a ação continua aparecendo
+  const extras = replicas.filter(r => r.acao_id === tr.dataset.id && !ids.has(r.tecnico_id))
+    .map(r => ({ id: r.tecnico_id, nome: r.tecnico_nome, unidades: [], inativo: true }));
+  const todos = [...listaTecnicos, ...extras];
+  box.innerHTML = `<div class="rep-tit">Designar para:</div>` + (todos.map(t => {
+    const rep = replicas.find(r => r.acao_id === tr.dataset.id && r.tecnico_id === t.id);
+    const daqui = un && t.unidades.includes(un);
+    return `<label class="rep-tec${sel.has(t.id) ? ' on' : ''}" title="${SST.esc(t.unidades.join(', '))}">
+      <input type="checkbox" value="${t.id}" ${sel.has(t.id) ? 'checked' : ''}>
+      <span>${SST.esc(t.nome)}${daqui ? ' <i>(unidade desta NIAT)</i>' : ''}${t.inativo ? ' <i>(inativo)</i>' : ''}</span>
+      ${rep ? `<em class="rep-st st-${SST.situacaoAcao({ status: rep.status, quando: rep.prazo })}">${rotuloStatus(rep.status)}</em>` : ''}
+    </label>`;
+  }).join('') || '<div class="rep-vazio">Nenhum técnico cadastrado. Cadastre em Técnicos.</div>') +
+  (listaTecnicos.length > 1 ? `<button type="button" class="rep-todos">Marcar os outros técnicos</button>` : '');
+  box.querySelectorAll('input').forEach(i => i.onchange = () => { i.closest('label').classList.toggle('on', i.checked); marcarSujo(); });
+  const bt = box.querySelector('.rep-todos');
+  if (bt) bt.onclick = () => {
+    box.querySelectorAll('input').forEach(i => {
+      const t = listaTecnicos.find(x => x.id === i.value);
+      if (t && !(un && t.unidades.includes(un))) { i.checked = true; i.closest('label').classList.add('on'); }
+    });
+    marcarSujo();
+  };
+}
+
 function addRow(acao = {}) {
   const tbody = document.getElementById('action-tbody');
   const tr = document.createElement('tr');
@@ -42,7 +79,7 @@ function addRow(acao = {}) {
     <td><div style="display:flex;gap:12px;padding:6px 8px;align-items:center;font-size:12px">
       <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="radio" name="rep${rn}" value="Sim"> Sim</label>
       <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="radio" name="rep${rn}" value="Não"> Não</label>
-    </div></td>
+    </div><div class="rep-tecs" hidden></div></td>
     <td class="col-x"><button type="button" class="btn-x" title="Remover linha" aria-label="Remover linha">${SST.ic('trash-2', 14)}</button></td>`;
   tr.querySelector('[data-a=oque]').textContent = acao.oque || '';
   tr.querySelector('[data-a=quem]').textContent = acao.quem || '';
@@ -55,7 +92,11 @@ function addRow(acao = {}) {
     else if (v.length >= 3) v = v.slice(0, 2) + '/' + v.slice(2);
     this.value = v;
   });
-  tr.querySelectorAll('input[type=radio]').forEach(r => r.checked = (r.value === acao.replicar));
+  tr.querySelectorAll('input[type=radio]').forEach(r => {
+    r.checked = (r.value === acao.replicar);
+    r.addEventListener('change', () => desenharReplicar(tr));
+  });
+  desenharReplicar(tr, acao.replicar_para || []);
   const st = tr.querySelector('[data-a=status]');
   const atualizar = () => {
     const a = SST.ajustarConclusao({ status: st.value, concluida_em: tr.dataset.concluida, quando: q.value });
@@ -84,6 +125,7 @@ function lerAcoes() {
       status: tr.querySelector('[data-a=status]').value,
       replicar: (tr.querySelector('input[type=radio]:checked') || {}).value || ''
     };
+    a.replicar_para = a.replicar === 'Sim' ? [...tr.querySelectorAll('.rep-tecs input:checked')].map(i => i.value) : [];
     if (tr.dataset.concluida) a.concluida_em = tr.dataset.concluida;
     if (tr.dataset.criadoPor) { a.criado_por_nome = tr.dataset.criadoPor; a.criado_em = tr.dataset.criadoEm; }
     else if (a.oque && perfil) { a.criado_por_nome = perfil.nome; a.criado_em = SST.hojeISO(); tr.dataset.criadoPor = a.criado_por_nome; tr.dataset.criadoEm = a.criado_em; }
@@ -259,7 +301,7 @@ function mostrarNumero() {
   const n = document.getElementById('num-doc');
   if (registro.numero) {
     n.textContent = registro.numero; n.className = 'num-doc';
-    document.getElementById('numero').value = registro.numero;
+    document.getElementById('numero').value = SST.seqDe(registro.numero);
     document.getElementById('numero').placeholder = '';
     document.getElementById('unidade').disabled = true;
     document.getElementById('unidade').title = 'A unidade faz parte do número e não pode ser trocada depois de salvar.';
@@ -294,7 +336,7 @@ async function salvar() {
       situacao: document.getElementById('situacao').value,
       situacao_obs: document.getElementById('motivo-wrap').hidden ? '' : document.getElementById('situacao-obs').value.trim()
     };
-    const numDigitado = document.getElementById('numero').value.trim().toUpperCase();
+    const numDigitado = document.getElementById('numero').value.replace(/\D/g, '');
     const selResp = document.getElementById('responsavel');
     if (!selResp.hidden && !selResp.disabled) linha.responsavel = selResp.value;
     if (!registro.id) {
@@ -308,12 +350,13 @@ async function salvar() {
     }
     await enviarFotos(registro.id);
     const dadosFinais = coletar();
-    const mudouNumero = numDigitado && numDigitado !== registro.numero;
+    const mudouNumero = numDigitado && +numDigitado !== +SST.seqDe(registro.numero);
     const { data: atual, error } = await sb.from('relatorios')
       .update({ ...linha, dados: dadosFinais, ...(mudouNumero ? { numero: numDigitado } : {}) })
       .eq('id', registro.id).select('numero').single();
     if (error) throw error;
-    registro.numero = atual.numero; mostrarNumero();
+    registro.numero = atual.numero; mostrarNumero(); sugerirNumero();
+    await sincronizarReplicas(dadosFinais.acoes);
     desenharFotos();
     marcarLimpo('Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
     const resp = document.getElementById('responsavel');
@@ -328,11 +371,54 @@ async function salvar() {
   }
 }
 
+// Cada técnico marcado recebe uma cópia da ação, com status próprio.
+// Desmarcar remove a cópia; mudar o texto ou o prazo atualiza as cópias.
+async function sincronizarReplicas(acoes) {
+  const { data: atuais, error } = await sb.from('acoes_replicadas').select('*').eq('relatorio_id', registro.id);
+  if (error) throw error;
+  const quer = [];
+  acoes.forEach(a => (a.replicar === 'Sim' ? a.replicar_para || [] : []).forEach(t => quer.push({ a, t })));
+  const chave = (acao, tec) => acao + '|' + tec;
+  const querSet = new Set(quer.map(q => chave(q.a.id, q.t)));
+  const remover = atuais.filter(r => !querSet.has(chave(r.acao_id, r.tecnico_id)));
+  if (remover.length) {
+    const comAndamento = remover.filter(r => r.status !== 'pendente');
+    if (comAndamento.length && !confirm(`${comAndamento.length} ação(ões) replicada(s) já tinham andamento (${comAndamento.map(r => r.tecnico_nome + ': ' + rotuloStatus(r.status)).join(', ')}). Remover mesmo assim?`)) {
+      throw new Error('Remoção das ações replicadas cancelada. Marque de novo os técnicos ou confirme a remoção.');
+    }
+    const { error: e1 } = await sb.from('acoes_replicadas').delete().in('id', remover.map(r => r.id));
+    if (e1) throw e1;
+  }
+  const novos = [];
+  for (const q of quer) {
+    const ex = atuais.find(r => r.acao_id === q.a.id && r.tecnico_id === q.t);
+    if (!ex) novos.push({ relatorio_id: registro.id, acao_id: q.a.id, acao: q.a.oque, prazo: q.a.quando, tecnico_id: q.t });
+    else if (ex.acao !== q.a.oque || ex.prazo !== q.a.quando) {
+      const { error: e2 } = await sb.from('acoes_replicadas').update({ acao: q.a.oque, prazo: q.a.quando }).eq('id', ex.id);
+      if (e2) throw e2;
+    }
+  }
+  if (novos.length) {
+    const { error: e3 } = await sb.from('acoes_replicadas').insert(novos);
+    if (e3) throw e3;
+    toast(`${novos.length} ação(ões) replicada(s) para os técnicos marcados.`, 'ok', 4000);
+  }
+  await carregarReplicas();
+}
+async function carregarReplicas() {
+  if (!registro.id) { replicas = []; return; }
+  const { data } = await sb.from('acoes_replicadas').select('id,acao_id,tecnico_id,tecnico_nome,status,prazo').eq('relatorio_id', registro.id);
+  replicas = data || [];
+  document.querySelectorAll('#action-tbody tr').forEach(tr => desenharReplicar(tr));
+}
+
 async function carregar(id) {
   const { data, error } = await sb.from('relatorios').select('*').eq('id', id).eq('tipo', 'niat').maybeSingle();
   if (error) throw error;
   if (!data) return false;
   registro = { id: data.id, numero: data.numero };
+  const { data: reps } = await sb.from('acoes_replicadas').select('id,acao_id,tecnico_id,tecnico_nome,status,prazo').eq('relatorio_id', data.id);
+  replicas = reps || [];
   const d = data.dados || {};
   const campos = { ...(d.campos || {}), unidade: data.unidade };
   carregandoForm = true;
@@ -354,7 +440,7 @@ async function carregar(id) {
   fotos = (d.fotos || []).map(f => ({ ...f, url: urls[f.caminho] || '' }));
   desenharFotos();
   carregandoForm = false;
-  mostrarNumero();
+  mostrarNumero(); sugerirNumero();
   marcarLimpo('Atualizado em ' + SST.dataHoraBR(data.atualizado_em));
   return true;
 }
@@ -414,14 +500,16 @@ async function gerarOuAbrir5pq() {
 }
 
 // Mostra no campo Nº qual será o número automático
+let campoNum = null;
 async function sugerirNumero() {
   const campo = document.getElementById('numero');
-  if (registro.id) return;
   const un = document.getElementById('unidade').value;
-  if (!un) { campo.placeholder = 'Automático'; return; }
   const ano = (SST.dataISO(document.getElementById('data-ocorrencia').value) || SST.hojeISO()).slice(0, 4);
+  campoNum.atualizar(un, ano);
+  if (registro.id) return;
+  if (!un) { campo.placeholder = 'auto'; return; }
   const { data } = await sb.rpc('proximo_numero', { p_tipo: 'niat', p_unidade: un, p_ano: +ano });
-  campo.placeholder = data ? `Automático: ${data}` : 'Automático';
+  campo.placeholder = SST.seqDe(data) || 'auto';
 }
 
 function mostrarMotivo() {
@@ -451,8 +539,10 @@ async function preencherListas() {
   try { perfil = await SST.exigirLogin(); } catch (e) { return; }
   await SST.barra(perfil, 'niat');
   await SST.preencherUnidades(document.getElementById('unidade'));
+  campoNum = SST.campoNumero(document.getElementById('numero'), 'niat');
   catalogo = await SST.catalogoIshikawa().catch(e => { toast(traduzErro(e), 'erro'); return []; });
   await preencherListas();
+  listaTecnicos = await SST.tecnicos().catch(() => []);
   desenharIshikawa();
   const admin = await SST.seletorResponsavel(perfil, document.getElementById('responsavel'));
   document.getElementById('ishi-editar').hidden = !admin;
@@ -469,6 +559,7 @@ async function preencherListas() {
   document.getElementById('situacao-obs').addEventListener('input', marcarSujo);
   document.getElementById('b-salvar').onclick = salvar;
   document.getElementById('unidade').addEventListener('change', sugerirNumero);
+  document.getElementById('unidade').addEventListener('change', () => document.querySelectorAll('#action-tbody tr').forEach(tr => desenharReplicar(tr)));
   document.getElementById('data-ocorrencia').addEventListener('change', sugerirNumero);
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); salvar(); }
@@ -491,6 +582,7 @@ async function preencherListas() {
       setSeverity('grave');
       carregandoForm = false;
       marcarLimpo('Novo relatório — o número é gerado ao salvar');
+      sugerirNumero();
       atualizarFilho();
     }
   } catch (e) {

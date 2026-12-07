@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Técnicos, gestores e unidades — Sistema SST</title>
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .secao-cfg { margin: 26px 0 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .secao-cfg h2 { margin: 0; font-size: 17px; color: var(--azul); }
+  .secao-cfg p { margin: 3px 0 0; font-size: 12.5px; color: var(--cinza); }
+  .tecs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 960px) { .tecs { grid-template-columns: 1fr; } }
+  .tec { overflow: hidden; }
+  .tec.inativo { opacity: .6; }
+  .tec-cab { background: var(--azul); color: #fff; display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+  .tec-cab .av { width: 34px; height: 34px; border-radius: 50%; background: var(--dourado); color: #1a1a1a; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
+  .tec-cab input.nome { flex: 1; background: rgba(255,255,255,.1); border: 1px solid transparent; color: #fff; font: inherit; font-weight: 700; font-size: 14px; border-radius: 5px; padding: 6px 8px; outline: none; min-width: 0; }
+  .tec-cab input.nome:hover { border-color: rgba(255,255,255,.25); }
+  .tec-cab input.nome:focus { border-color: var(--dourado); background: rgba(255,255,255,.18); }
+  .tec-corpo { padding: 12px 14px 14px; }
+  .linha-campo { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 12.5px; }
+  .linha-campo label { font-weight: 600; color: #374151; white-space: nowrap; }
+  .linha-campo select { flex: 1; font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid #cfd5dd; border-radius: 6px; background: #fff; }
+  .rotulo { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--cinza); font-weight: 700; margin: 4px 0 6px; }
+  .complexo { margin-bottom: 8px; }
+  .complexo b { display: block; font-size: 11.5px; color: var(--azul); margin-bottom: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #cfd5dd; border-radius: 16px; padding: 4px 10px 4px 7px; font-size: 12px; cursor: pointer; user-select: none; background: #fff; }
+  .chip input { margin: 0; accent-color: var(--azul); }
+  .chip.on { background: var(--azul-claro); border-color: #9db8d6; color: var(--azul); font-weight: 600; }
+  .chip .outro { font-size: 10px; color: #8a6510; font-weight: 600; }
+  .tec-rodape { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid #eef0f3; font-size: 12px; color: var(--cinza); }
+  .alerta.aviso { background: #fff8e6; color: #7a5c00; border: 1px solid #f0d79a; }
+  table.tabela.unidades td, table.tabela.unidades th { padding: 7px 10px; }
+  table.tabela.unidades tbody tr { cursor: default; }
+  table.tabela.unidades input, table.tabela.unidades select { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid transparent; border-radius: 5px; background: transparent; width: 100%; outline: none; }
+  table.tabela.unidades input:hover, table.tabela.unidades select:hover { border-color: var(--borda); }
+  table.tabela.unidades input:focus { border-color: var(--azul); background: var(--azul-claro); }
+  table.tabela.unidades tr.inativa td { color: #9aa5b1; }
+  .sigla { font-family: Consolas, "Courier New", monospace; font-weight: 700; color: var(--azul); }
+  .nova-unidade { display: grid; grid-template-columns: 110px 1fr 200px auto; gap: 8px; padding: 12px; border-top: 1px dashed var(--borda); }
+  .nova-unidade input { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid #cfd5dd; border-radius: 6px; }
+  .salvo { animation: pisca 1s ease-out; }
+  @keyframes pisca { from { background: #e6f4e7; } to { background: transparent; } }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+
+<main class="sst-main">
+  <div class="sst-titulo">
+    <div>
+      <h1>Técnicos, gestores e unidades</h1>
+      <p>Técnicos de segurança recebem as ações replicadas das NIATs. Gestores aparecem na lista de responsáveis das ações de inspeção.</p>
+    </div>
+  </div>
+
+  <div id="avisos"></div>
+
+  <div class="secao-cfg">
+    <div><h2>Técnicos de segurança</h2><p>Marque as unidades de cada técnico. As alterações são salvas na hora.</p></div>
+    <button class="btn primario" id="b-novo-tec" type="button"><i data-ic="plus"></i><span>Novo técnico</span></button>
+  </div>
+  <div class="tecs" id="tecs"><div class="carregando" style="min-height:160px"><div><div class="giro"></div>Carregando…</div></div></div>
+
+  <div class="secao-cfg">
+    <div><h2>Gestores</h2><p>Responsáveis pelas ações geradas nas inspeções. Clique no nome ou no cargo para editar.</p></div>
+  </div>
+  <div class="sst-card">
+    <div class="tabela-wrap"><table class="tabela unidades"><thead><tr>
+      <th>Nome</th><th style="width:220px">Cargo / área</th><th>Unidades</th><th style="width:110px">Situação</th>
+    </tr></thead><tbody id="t-gestores"></tbody></table></div>
+    <div class="nova-unidade" style="grid-template-columns:1fr 220px auto">
+      <input id="ng-nome" maxlength="80" placeholder="Nome do gestor (ex.: Reginaldo)">
+      <input id="ng-cargo" maxlength="60" placeholder="Cargo / área (ex.: Manutenção)">
+      <button class="btn" id="b-novo-gestor" type="button"><i data-ic="plus"></i><span>Incluir gestor</span></button>
+    </div>
+  </div>
+
+  <div class="secao-cfg">
+    <div><h2>Unidades</h2><p>A sigla entra no número dos relatórios e não muda depois de criada. Unidade desativada some das listas, mas os relatórios dela continuam.</p></div>
+  </div>
+  <div class="sst-card">
+    <div class="tabela-wrap"><table class="tabela unidades"><thead><tr>
+      <th style="width:90px">Sigla</th><th>Nome</th><th style="width:200px">Complexo</th><th style="width:200px">Técnico(s)</th><th style="width:110px">Situação</th>
+    </tr></thead><tbody id="t-unidades"></tbody></table></div>
+    <div class="nova-unidade">
+      <input id="nu-sigla" maxlength="5" placeholder="Sigla (ex.: FSZ)" style="text-transform:uppercase">
+      <input id="nu-nome" maxlength="80" placeholder="Nome da unidade (ex.: Faz. São Zeferino)">
+      <input id="nu-complexo" maxlength="40" placeholder="Complexo (ex.: São João)" list="complexos">
+      <button class="btn" id="b-nova-unidade" type="button"><i data-ic="plus"></i><span>Incluir unidade</span></button>
+      <datalist id="complexos"></datalist>
+    </div>
+  </div>
+</main>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST;
+const $ = id => document.getElementById(id);
+let tecs = [], unidades = [], usuarios = [], gestores = [];
+
+async function carregar() {
+  const [t, u, p, g] = await Promise.all([
+    SST.tecnicos(true),
+    sb.from('unidades').select('*').order('ordem'),
+    sb.from('perfis').select('id,nome,email,situacao').eq('situacao', 'ativo').order('nome'),
+    sb.from('gestores').select('*').order('nome')
+  ]);
+  if (u.error) throw u.error;
+  if (g.error) throw g.error;
+  gestores = g.data;
+  if (p.error) throw p.error;
+  tecs = t; unidades = u.data; usuarios = p.data;
+  desenhar();
+}
+
+function donosDe(sigla) { return tecs.filter(t => t.ativo && t.unidades.includes(sigla)); }
+
+function desenharAvisos() {
+  const ativas = unidades.filter(u => u.ativa);
+  const sem = ativas.filter(u => !donosDe(u.sigla).length);
+  const dup = ativas.filter(u => donosDe(u.sigla).length > 1);
+  const semUsuario = tecs.filter(t => t.ativo && !t.perfil_id);
+  const itens = [];
+  if (semUsuario.length) itens.push(`<b>Técnico sem usuário ligado:</b> ${semUsuario.map(t => esc(t.nome)).join(', ')}. Sem isso, ele não vê no painel as ações replicadas para ele.`);
+  if (sem.length) itens.push(`<b>Unidade sem técnico:</b> ${sem.map(u => esc(u.nome)).join(', ')}.`);
+  if (dup.length) itens.push(`<b>Unidade com mais de um técnico:</b> ${dup.map(u => `${esc(u.nome)} (${donosDe(u.sigla).map(t => esc(t.nome)).join(' e ')})`).join('; ')}.`);
+  $('avisos').innerHTML = itens.length ? `<div class="alerta aviso">${itens.join('<br>')}</div>` : '';
+}
+
+function desenhar() {
+  desenharAvisos();
+  const porComplexo = {};
+  unidades.filter(u => u.ativa).forEach(u => (porComplexo[u.complexo || 'Outros'] = porComplexo[u.complexo || 'Outros'] || []).push(u));
+  $('tecs').innerHTML = tecs.map(t => `
+    <section class="sst-card tec ${t.ativo ? '' : 'inativo'}" data-t="${t.id}">
+      <div class="tec-cab">
+        <span class="av">${esc(SST.iniciais(t.nome))}</span>
+        <input class="nome" value="${esc(t.nome)}" title="Nome do técnico">
+      </div>
+      <div class="tec-corpo">
+        <div class="linha-campo">
+          <label>Usuário no sistema</label>
+          <select class="perfil">
+            <option value="">— sem usuário ligado —</option>
+            ${usuarios.map(u => `<option value="${u.id}" ${u.id === t.perfil_id ? 'selected' : ''}>${esc(u.nome || u.email)} · ${esc(u.email)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="rotulo">Unidades (${t.unidades.length})</div>
+        ${Object.entries(porComplexo).map(([cx, us]) => `<div class="complexo"><b>${esc(cx)}</b><div class="chips">
+          ${us.map(u => {
+            const on = t.unidades.includes(u.sigla);
+            const outros = donosDe(u.sigla).filter(x => x.id !== t.id);
+            return `<label class="chip ${on ? 'on' : ''}" title="${outros.length ? 'Também com: ' + esc(outros.map(x => x.nome).join(', ')) : ''}">
+              <input type="checkbox" data-u="${u.sigla}" ${on ? 'checked' : ''} ${t.ativo ? '' : 'disabled'}>${esc(u.nome)}
+              ${outros.length && !on ? `<span class="outro">${esc(SST.primeiroNome(outros[0].nome))}</span>` : ''}</label>`;
+          }).join('')}</div></div>`).join('')}
+      </div>
+      <div class="tec-rodape">
+        <span>${t.ativo ? 'Ativo' : 'Desativado — não aparece para receber ações'}</span>
+        ${t.ativo
+          ? `<button class="btn pequeno perigo" data-acao="desativar">${SST.ic('user-x', 14)}<span>Remover técnico</span></button>`
+          : `<button class="btn pequeno" data-acao="ativar">${SST.ic('user-check', 14)}<span>Reativar</span></button>`}
+      </div>
+    </section>`).join('') || '<div class="sst-card vazio">Nenhum técnico cadastrado.</div>';
+
+  $('tecs').querySelectorAll('input.nome').forEach(inp => {
+    const t = () => tecs.find(x => x.id === inp.closest('[data-t]').dataset.t);
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = t().nome; inp.blur(); } };
+    inp.onblur = async () => {
+      const tec = t(), v = inp.value.trim();
+      if (v === tec.nome) return;
+      if (!v) { inp.value = tec.nome; return toast('O técnico precisa de um nome.', 'erro'); }
+      const { error } = await sb.from('tecnicos').update({ nome: v }).eq('id', tec.id);
+      if (error) { inp.value = tec.nome; return toast(traduzErro(error), 'erro'); }
+      tec.nome = v; inp.classList.add('salvo'); setTimeout(() => inp.classList.remove('salvo'), 1000);
+      desenharAvisos(); desenharUnidades();
+    };
+  });
+  $('tecs').querySelectorAll('select.perfil').forEach(sel => sel.onchange = async () => {
+    const tec = tecs.find(x => x.id === sel.closest('[data-t]').dataset.t);
+    const usado = tecs.find(x => x.id !== tec.id && x.perfil_id && x.perfil_id === sel.value);
+    if (usado && !confirm(`Esse usuário já está ligado a ${usado.nome}. Ligar também a ${tec.nome}?`)) { sel.value = tec.perfil_id || ''; return; }
+    const { error } = await sb.from('tecnicos').update({ perfil_id: sel.value || null }).eq('id', tec.id);
+    if (error) { sel.value = tec.perfil_id || ''; return toast(traduzErro(error), 'erro'); }
+    tec.perfil_id = sel.value || null; toast('Usuário ligado ao técnico.', 'ok'); desenharAvisos();
+  });
+  $('tecs').querySelectorAll('.chip input').forEach(cb => cb.onchange = async () => {
+    const tec = tecs.find(x => x.id === cb.closest('[data-t]').dataset.t), u = cb.dataset.u;
+    const { error } = cb.checked
+      ? await sb.from('tecnico_unidades').insert({ tecnico_id: tec.id, unidade: u })
+      : await sb.from('tecnico_unidades').delete().eq('tecnico_id', tec.id).eq('unidade', u);
+    if (error) { cb.checked = !cb.checked; return toast(traduzErro(error), 'erro'); }
+    tec.unidades = cb.checked ? [...tec.unidades, u] : tec.unidades.filter(x => x !== u);
+    desenhar();
+  });
+  $('tecs').querySelectorAll('[data-acao]').forEach(b => b.onclick = async () => {
+    const tec = tecs.find(x => x.id === b.closest('[data-t]').dataset.t);
+    const ativo = b.dataset.acao === 'ativar';
+    if (!ativo && !confirm(`Remover ${tec.nome}?\n\nEle deixa de aparecer para receber ações replicadas. As ações que já estão com ele continuam no histórico e no painel.`)) return;
+    const { error } = await sb.from('tecnicos').update({ ativo }).eq('id', tec.id);
+    if (error) return toast(traduzErro(error), 'erro');
+    tec.ativo = ativo; toast(ativo ? 'Técnico reativado.' : 'Técnico removido.', 'ok'); desenhar();
+  });
+  desenharUnidades();
+  desenharGestores();
+}
+
+function desenharGestores() {
+  const uns = unidades.filter(u => u.ativa);
+  $('t-gestores').innerHTML = gestores.map(g => `
+    <tr data-g="${g.id}" class="${g.ativo ? '' : 'inativa'}">
+      <td><input data-c="nome" value="${esc(g.nome)}"></td>
+      <td><input data-c="cargo" value="${esc(g.cargo)}"></td>
+      <td><details class="g-uns"><summary style="cursor:pointer;font-size:12.5px">${g.unidades.length ? g.unidades.map(s => esc((unidades.find(u => u.sigla === s) || {}).nome || s)).join(', ') : '<span style="color:#9aa5b1">todas</span>'}</summary>
+        <div class="chips" style="margin-top:6px">${uns.map(u => `<label class="chip ${g.unidades.includes(u.sigla) ? 'on' : ''}"><input type="checkbox" data-u="${u.sigla}" ${g.unidades.includes(u.sigla) ? 'checked' : ''}>${esc(u.nome)}</label>`).join('')}</div></details></td>
+      <td><button class="btn pequeno ${g.ativo ? 'perigo' : ''}" data-tg>${g.ativo ? 'Remover' : 'Reativar'}</button></td>
+    </tr>`).join('') || '<tr><td colspan="4" class="vazio-p" style="color:var(--cinza)">Nenhum gestor cadastrado ainda.</td></tr>';
+  $('t-gestores').querySelectorAll('input[data-c]').forEach(inp => {
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+    inp.onblur = async () => {
+      const g = gestores.find(x => x.id === inp.closest('[data-g]').dataset.g), c = inp.dataset.c, v = inp.value.trim();
+      if (v === g[c]) return;
+      if (c === 'nome' && !v) { inp.value = g.nome; return toast('O gestor precisa de um nome.', 'erro'); }
+      const { error } = await sb.from('gestores').update({ [c]: v }).eq('id', g.id);
+      if (error) { inp.value = g[c]; return toast(traduzErro(error), 'erro'); }
+      g[c] = v; inp.classList.add('salvo'); setTimeout(() => inp.classList.remove('salvo'), 1000);
+    };
+  });
+  $('t-gestores').querySelectorAll('.g-uns input').forEach(cb => cb.onchange = async () => {
+    const tr = cb.closest('[data-g]'), g = gestores.find(x => x.id === tr.dataset.g);
+    const novo = [...tr.querySelectorAll('.g-uns input:checked')].map(i => i.dataset.u);
+    const { error } = await sb.from('gestores').update({ unidades: novo }).eq('id', g.id);
+    if (error) { cb.checked = !cb.checked; return toast(traduzErro(error), 'erro'); }
+    g.unidades = novo; cb.closest('label').classList.toggle('on', cb.checked);
+    tr.querySelector('summary').innerHTML = novo.length ? novo.map(s => esc((unidades.find(u => u.sigla === s) || {}).nome || s)).join(', ') : '<span style="color:#9aa5b1">todas</span>';
+  });
+  $('t-gestores').querySelectorAll('[data-tg]').forEach(b => b.onclick = async () => {
+    const g = gestores.find(x => x.id === b.closest('[data-g]').dataset.g);
+    if (g.ativo && !confirm(`Remover ${g.nome} da lista de responsáveis?\n\nAs ações que já estão com ele continuam registradas.`)) return;
+    const { error } = await sb.from('gestores').update({ ativo: !g.ativo }).eq('id', g.id);
+    if (error) return toast(traduzErro(error), 'erro');
+    g.ativo = !g.ativo; desenharGestores();
+  });
+}
+$('b-novo-gestor').onclick = async () => {
+  const nome = $('ng-nome').value.trim(), cargo = $('ng-cargo').value.trim();
+  if (!nome) return toast('Informe o nome do gestor.', 'erro');
+  const { data, error } = await sb.from('gestores').insert({ nome, cargo }).select().single();
+  if (error) return toast(traduzErro(error), 'erro');
+  gestores.push(data); gestores.sort((a, b) => a.nome.localeCompare(b.nome));
+  $('ng-nome').value = ''; $('ng-cargo').value = '';
+  toast(`${nome} incluído na lista de gestores.`, 'ok'); desenharGestores();
+};
+
+function desenharUnidades() {
+  const complexos = [...new Set(unidades.map(u => u.complexo).filter(Boolean))].sort();
+  $('complexos').innerHTML = complexos.map(c => `<option value="${esc(c)}">`).join('');
+  $('t-unidades').innerHTML = unidades.map(u => `
+    <tr data-s="${esc(u.sigla)}" class="${u.ativa ? '' : 'inativa'}">
+      <td class="sigla">${esc(u.sigla)}</td>
+      <td><input data-c="nome" value="${esc(u.nome)}"></td>
+      <td><input data-c="complexo" value="${esc(u.complexo)}" list="complexos"></td>
+      <td style="font-size:12px">${donosDe(u.sigla).map(t => esc(t.nome)).join(', ') || '<span style="color:#b45309">sem técnico</span>'}</td>
+      <td><button class="btn pequeno ${u.ativa ? 'perigo' : ''}" data-tg>${u.ativa ? 'Desativar' : 'Reativar'}</button></td>
+    </tr>`).join('');
+  $('t-unidades').querySelectorAll('input[data-c]').forEach(inp => {
+    const u = () => unidades.find(x => x.sigla === inp.closest('[data-s]').dataset.s);
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+    inp.onblur = async () => {
+      const un = u(), c = inp.dataset.c, v = inp.value.trim();
+      if (v === un[c]) return;
+      if (c === 'nome' && !v) { inp.value = un.nome; return toast('A unidade precisa de um nome.', 'erro'); }
+      const { error } = await sb.from('unidades').update({ [c]: v }).eq('sigla', un.sigla);
+      if (error) { inp.value = un[c]; return toast(traduzErro(error), 'erro'); }
+      un[c] = v; inp.classList.add('salvo'); setTimeout(() => inp.classList.remove('salvo'), 1000);
+      desenhar();
+    };
+  });
+  $('t-unidades').querySelectorAll('[data-tg]').forEach(b => b.onclick = async () => {
+    const un = unidades.find(x => x.sigla === b.closest('[data-s]').dataset.s);
+    if (un.ativa && !confirm(`Desativar ${un.nome}?\n\nEla some das listas de unidade. Os relatórios dela continuam no sistema.`)) return;
+    const { error } = await sb.from('unidades').update({ ativa: !un.ativa }).eq('sigla', un.sigla);
+    if (error) return toast(traduzErro(error), 'erro');
+    un.ativa = !un.ativa; desenhar();
+  });
+}
+
+$('b-nova-unidade').onclick = async () => {
+  const sigla = $('nu-sigla').value.trim().toUpperCase(), nome = $('nu-nome').value.trim(), complexo = $('nu-complexo').value.trim();
+  if (!/^[A-Z0-9]{2,5}$/.test(sigla)) return toast('A sigla precisa ter de 2 a 5 letras ou números, sem espaço.', 'erro');
+  if (!nome) return toast('Informe o nome da unidade.', 'erro');
+  if (unidades.some(u => u.sigla === sigla)) return toast('Já existe uma unidade com essa sigla.', 'erro');
+  const ordem = Math.max(0, ...unidades.map(u => u.ordem || 0)) + 1;
+  const { data, error } = await sb.from('unidades').insert({ sigla, nome, complexo, ordem }).select().single();
+  if (error) return toast(traduzErro(error), 'erro');
+  unidades.push(data); ['nu-sigla', 'nu-nome', 'nu-complexo'].forEach(id => $(id).value = '');
+  toast(`Unidade ${nome} incluída. Agora marque o técnico dela.`, 'ok'); desenhar();
+};
+
+$('b-novo-tec').onclick = async () => {
+  const nome = prompt('Nome do novo técnico de segurança:');
+  if (!nome || !nome.trim()) return;
+  const { data, error } = await sb.from('tecnicos').insert({ nome: nome.trim() }).select().single();
+  if (error) return toast(traduzErro(error), 'erro');
+  tecs.push({ ...data, unidades: [] }); tecs.sort((a, b) => a.nome.localeCompare(b.nome));
+  desenhar(); toast('Técnico incluído. Ligue o usuário dele e marque as unidades.', 'ok');
+  const card = document.querySelector(`[data-t="${data.id}"]`); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+
+(async function () {
+  let eu;
+  try { eu = await SST.exigirLogin({ admin: true }); } catch (e) { return; }
+  await SST.barra(eu, 'tecnicos');
+  try { await carregar(); } catch (e) { toast(traduzErro(e), 'erro', 6000); }
+})();
+</script>
+</body>
+</html>

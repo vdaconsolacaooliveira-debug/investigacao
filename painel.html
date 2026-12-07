@@ -199,7 +199,7 @@ const ETAPAS = Object.fromEntries(Object.entries(SST.ETAPAS).map(([k, v]) => [k,
 const COR_CLASSIF = { grave: '#B71247', leve: '#E07B00', incidente: '#2e7d32' };
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-let perfil, relatorios = [], acoes = [], graficos = {};
+let perfil, relatorios = [], acoes = [], graficos = {}, replicadas = [], tecPorPerfil = {};
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const nomeBonito = t => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
 
@@ -229,15 +229,40 @@ function desdeTxt(r) {
 }
 
 async function carregar() {
-  const [{ data: rs, error: e1 }, { data: ls, error: e2 }] = await Promise.all([
+  const [{ data: rs, error: e1 }, { data: ls, error: e2 }, { data: reps, error: e3 }, tecs] = await Promise.all([
     sb.from('relatorios').select('id,tipo,numero,unidade,responsavel,classificacao,situacao,situacao_desde,situacao_obs,data_ocorrencia,niat_id,ano,dados,atualizado_em'),
-    sb.from('lista_relatorios').select('id,unidade_nome,responsavel_nome,niat_numero')
+    sb.from('lista_relatorios').select('id,unidade_nome,responsavel_nome,niat_numero'),
+    sb.from('acoes_replicadas').select('*'),
+    SST.tecnicos(true).catch(() => [])
   ]);
-  if (e1 || e2) throw (e1 || e2);
+  if (e1 || e2 || e3) throw (e1 || e2 || e3);
   const nomes = Object.fromEntries(ls.map(l => [l.id, l]));
-  relatorios = rs.map(r => ({ ...r, unidade_nome: (nomes[r.id] || {}).unidade_nome || r.unidade, responsavel_nome: (nomes[r.id] || {}).responsavel_nome || '—', niat_numero: (nomes[r.id] || {}).niat_numero || null }));
+  const todos = rs.map(r => ({ ...r, unidade_nome: (nomes[r.id] || {}).unidade_nome || r.unidade, responsavel_nome: (nomes[r.id] || {}).responsavel_nome || '—', niat_numero: (nomes[r.id] || {}).niat_numero || null }));
+  // O técnico vê a NIAT de origem das ações replicadas para ele, mas ela não entra nos relatórios dele
+  relatorios = perfil.papel === 'admin' ? todos : todos.filter(r => r.responsavel === perfil.id);
   relatorios.forEach(r => { r._acoes = extrairAcoes(r); r._etapa = etapa(r); });
+  const origem = Object.fromEntries(todos.map(r => [r.id, r]));
+  const tecs2 = Object.fromEntries(tecs.map(t => [t.id, t]));
+  tecPorPerfil = {};
+  tecs.forEach(t => { if (t.perfil_id) tecPorPerfil[t.perfil_id] = t; });
+  replicadas = reps.filter(x => perfil.papel === 'admin' || (tecs2[x.tecnico_id] || {}).perfil_id === perfil.id).map(x => {
+    const o = origem[x.relatorio_id] || {}, t = tecs2[x.tecnico_id] || {};
+    const a = { rid: x.relatorio_id, numero: x.origem_numero, tipo: 'niat', rep: x.id, chave: x.id,
+      tecnico: t.perfil_id || 'tec:' + x.tecnico_id, tecnico_nome: x.tecnico_nome, unidades_tec: t.unidades || [],
+      unidade: o.unidade, unidade_nome: 'Replicação · ' + (t.unidades || []).join(', '), ano: o.ano, classificacao: o.classificacao,
+      origem: `Replicada da ${x.origem_numero}`, oque: x.acao, quem: x.tecnico_nome, prazo: x.prazo,
+      status: x.status, concluida_em: x.concluida_em };
+    a.sit = SST.situacaoAcao(a); a.prazoISO = SST.dataISO(a.prazo);
+    return a;
+  });
 }
+function replicadasFiltradas() {
+  const f = { t: $('f-tecnico').value, u: $('f-unidade').value, a: $('f-ano').value, tp: $('f-tipo').value, c: $('f-classif').value };
+  if (f.tp === '5pq') return [];
+  return replicadas.filter(a => (!f.t || a.tecnico === f.t) && (!f.u || a.unidades_tec.includes(f.u)) &&
+    (!f.a || String(a.ano) === f.a) && (!f.c || a.classificacao === f.c));
+}
+function todasAcoes(rs) { return rs.flatMap(r => r._acoes).concat(replicadasFiltradas()); }
 
 // ── Filtros ───────────────────────────────────────────────────────
 function filtrados() {
@@ -362,9 +387,10 @@ function linkRel(r) {
 
 function tabelaTecnicos(rs) {
   const grupos = {};
-  rs.forEach(r => (grupos[r.responsavel] = grupos[r.responsavel] || { nome: r.responsavel_nome, rs: [] }).rs.push(r));
+  rs.forEach(r => (grupos[r.responsavel] = grupos[r.responsavel] || { nome: r.responsavel_nome, rs: [], rep: [] }).rs.push(r));
+  replicadasFiltradas().forEach(a => (grupos[a.tecnico] = grupos[a.tecnico] || { nome: a.tecnico_nome, rs: [], rep: [] }).rep.push(a));
   const linhas = Object.values(grupos).map(g => {
-    const acs = g.rs.flatMap(r => r._acoes);
+    const acs = g.rs.flatMap(r => r._acoes).concat(g.rep);
     const niats = g.rs.filter(r => r.tipo === 'niat');
     return { ...g, c: contar(acs), e: Object.fromEntries(Object.keys(ETAPAS).map(k => [k, niats.filter(r => r._etapa === k).length])),
              niatInv: niats.filter(r => r._etapa === 'investigacao').length, prox: proximoPrazo(acs) };
@@ -374,7 +400,7 @@ function tabelaTecnicos(rs) {
       <th>Técnico</th><th class="num-r">NIATs</th><th class="num-r">5 Porquês</th><th class="num-r">Em investigação</th><th class="num-r">Aguardando</th><th class="num-r">Ações em execução</th><th class="num-r">Concluídas</th>
       <th class="num-r">Ações abertas</th><th class="num-r">Atrasadas</th><th>Andamento das ações</th><th>Próximo prazo</th></tr></thead><tbody>
     ${linhas.map(l => `<tr>
-      <td><b>${esc(l.nome)}</b></td><td class="num-r">${l.rs.filter(r => r.tipo === 'niat').length}</td><td class="num-r">${l.rs.filter(r => r.tipo === '5pq').length}</td><td class="num-r">${l.niatInv}</td>
+      <td><b>${esc(l.nome)}</b>${l.rep.length ? `<span class="sub">${l.rep.length} replicada(s) para ele</span>` : ''}</td><td class="num-r">${l.rs.filter(r => r.tipo === 'niat').length}</td><td class="num-r">${l.rs.filter(r => r.tipo === '5pq').length}</td><td class="num-r">${l.niatInv}</td>
       <td class="num-r">${l.e.aguardando}</td><td class="num-r">${l.e.acoes}</td><td class="num-r">${l.e.concluido}</td>
       <td class="num-r">${l.c.abertas}</td><td class="num-r">${l.c.atrasada ? `<b class="atr">${SST.ic('triangle-alert', 13)} ${l.c.atrasada}</b>` : '0'}</td>
       <td>${barraProgresso(l.c)}</td><td>${l.prox}</td></tr>`).join('')}
@@ -434,11 +460,11 @@ function tabelaAcoes(acs) {
       const dias = a.sit === 'atrasada' && a.prazoISO ? Math.round((new Date(hoje) - new Date(a.prazoISO)) / 864e5) : 0;
       return `<tr>
         <td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span><br>
-          <select class="mudar-st" data-rid="${a.rid}" data-chave="${esc(a.chave)}" title="Mudar status">${SST.opcoesStatus(a.status)}</select></td>
+          <select class="mudar-st" data-rid="${a.rid}" data-chave="${esc(a.chave)}" ${a.rep ? `data-rep="${a.rep}"` : ''} title="Mudar status">${SST.opcoesStatus(a.status)}</select></td>
         <td>${esc(a.oque)}<span class="sub">${esc(a.origem)}</span></td>
         <td>${esc(a.quem) || '<span class="sub">—</span>'}</td>
         <td class="${a.sit === 'atrasada' ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}${dias ? `<span class="dias">${dias} dia(s) de atraso</span>` : ''}</td>
-        <td>${linkRel(a)}<span class="sub">${esc(a.unidade_nome)}</span></td>
+        <td>${linkRel(a)}<span class="sub">${esc(a.unidade_nome || '')}</span></td>
         ${admin ? `<td>${esc(a.tecnico_nome)}</td>` : ''}
         <td>${a.concluida_em ? SST.dataBR(a.concluida_em) : '—'}</td></tr>`;
     }).join('')}</tbody></table>`;
@@ -446,8 +472,16 @@ function tabelaAcoes(acs) {
 
 // Muda o status da ação dentro do relatório (relê o relatório antes, para não perder edições)
 async function mudarStatus(sel) {
-  const { rid, chave } = sel.dataset, novo = sel.value;
+  const { rid, chave, rep } = sel.dataset, novo = sel.value;
   sel.disabled = true;
+  if (rep) {
+    const { data, error } = await sb.from('acoes_replicadas').update({ status: novo }).eq('id', rep).select('status,concluida_em').single();
+    if (error) { toast(traduzErro(error), 'erro', 6000); return desenhar(); }
+    const a = replicadas.find(x => x.rep === rep);
+    a.status = data.status; a.concluida_em = data.concluida_em; a.sit = SST.situacaoAcao(a);
+    toast(`Ação marcada como "${STATUS_ACAO[novo].rotulo}".`, 'ok');
+    return desenhar();
+  }
   try {
     const { data, error } = await sb.from('relatorios').select('tipo,dados').eq('id', rid).single();
     if (error) throw error;
@@ -471,7 +505,7 @@ async function mudarStatus(sel) {
 }
 
 function exportarCSV() {
-  const l = acoesFiltradas(filtrados().flatMap(r => r._acoes));
+  const l = acoesFiltradas(todasAcoes(filtrados()));
   const q = v => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
   const cab = ['Situação', 'Status informado', 'Ação', 'Origem', 'Quem', 'Prazo', 'Concluída em', 'Relatório', 'Tipo', 'Unidade', 'Classificação', 'Técnico responsável'];
   const linhas = l.map(a => [STATUS_ACAO[a.sit].rotulo, STATUS_ACAO[a.status].rotulo, a.oque, a.origem, a.quem, a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo,
@@ -485,7 +519,7 @@ function exportarCSV() {
 
 function desenhar() {
   const rs = filtrados();
-  const acs = rs.flatMap(r => r._acoes);
+  const acs = todasAcoes(rs);
   desenharKpis(rs, acs);
   desenharGraficos(rs, acs);
   $('t-tecnico').innerHTML = tabelaTecnicos(rs);
@@ -510,6 +544,7 @@ function desenhar() {
   try { await carregar(); } catch (e) { return toast(traduzErro(e), 'erro', 6000); }
 
   const tecs = {}; relatorios.forEach(r => tecs[r.responsavel] = r.responsavel_nome);
+  replicadas.forEach(a => { if (!tecs[a.tecnico]) tecs[a.tecnico] = a.tecnico_nome; });
   $('f-tecnico').innerHTML += Object.entries(tecs).sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
   (await SST.unidades()).forEach(u => $('f-unidade').insertAdjacentHTML('beforeend', `<option value="${esc(u.sigla)}">${esc(u.nome)}</option>`));
   [...new Set(relatorios.map(r => r.ano))].sort((a, b) => b - a).forEach(a => $('f-ano').insertAdjacentHTML('beforeend', `<option>${a}</option>`));
@@ -520,7 +555,7 @@ function desenhar() {
   $('f-etapa').insertAdjacentHTML('beforeend', SST.opcoesEtapa('niat', '').replace(' selected', ''));
   $('f-etapa').value = '';
   ['f-tecnico', 'f-unidade', 'f-ano', 'f-tipo', 'f-classif', 'f-etapa', 'fa-status'].forEach(id => $(id).addEventListener('change', desenhar));
-  $('fa-busca').addEventListener('input', () => { $('t-acoes').innerHTML = tabelaAcoes(filtrados().flatMap(r => r._acoes)); document.querySelectorAll('select.mudar-st').forEach(s => s.onchange = () => mudarStatus(s)); });
+  $('fa-busca').addEventListener('input', () => { $('t-acoes').innerHTML = tabelaAcoes(todasAcoes(filtrados())); document.querySelectorAll('select.mudar-st').forEach(s => s.onchange = () => mudarStatus(s)); });
   $('b-limpar').onclick = () => { ['f-tecnico', 'f-unidade', 'f-ano', 'f-tipo', 'f-classif'].forEach(id => $(id).value = ''); desenhar(); };
   $('b-csv').onclick = exportarCSV;
   $('b-imprimir').onclick = () => {

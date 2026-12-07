@@ -339,6 +339,18 @@
     .toolbar #responsavel { max-width: 150px; }
     .toolbar button[onclick="window.print()"] span { display: none; }
   }
+  .rep-tecs { padding: 2px 8px 8px; font-size: 11.5px; }
+  .rep-tit { font-weight: 700; color: #374151; margin-bottom: 3px; }
+  .rep-tec { display: flex; align-items: center; gap: 5px; padding: 2px 0; cursor: pointer; flex-wrap: wrap; }
+  .rep-tec input { margin: 0; accent-color: #1F3864; }
+  .rep-tec i { color: #6b7280; font-style: normal; font-size: 10.5px; }
+  .rep-tec.on span { font-weight: 600; color: #1F3864; }
+  .rep-st { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #eef1f5; color: #374151; }
+  .rep-st.st-concluida { background: #e3f4e3; color: #0a7a0a; } .rep-st.st-andamento { background: #e4eefa; color: #1c5cab; }
+  .rep-st.st-atrasada { background: #fbe5e5; color: #b02a2a; } .rep-st.st-pendente { background: #fdf3dc; color: #8a5f00; }
+  .rep-todos { margin-top: 4px; font: inherit; font-size: 11px; color: #1F3864; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  .rep-vazio { color: #9aa5b1; }
+  @media print { .rep-todos { display: none; } .rep-tec:not(.on) { display: none; } .rep-tec input { display: none; } }
 </style>
 </head>
 <body>
@@ -389,7 +401,7 @@
     <div class="section-title">1. Identificação da Ocorrência</div>
 
     <div class="grid-4" style="margin-bottom:8px;grid-template-columns:repeat(5,1fr)">
-      <div class="field"><label>Nº do Relatório</label><input type="text" class="val" id="numero" maxlength="40" placeholder="Automático" autocomplete="off" title="Pode digitar o número (ex.: NIAT-FSF-028/2026). Se seguir esse padrão, a numeração da unidade continua a partir dele. Deixe em branco para numerar automaticamente." style="font-weight:bold;color:#1a3a5c;text-transform:uppercase"></div>
+      <div class="field"><label>Nº do Relatório</label><input type="text" class="val" id="numero" placeholder="auto" autocomplete="off"></div>
       <div class="field"><label>Data</label><input type="text" class="val" data-f="data" id="data-ocorrencia" placeholder="DD/MM/AAAA" maxlength="10" inputmode="numeric"></div>
       <div class="field"><label>Hora</label><input type="text" class="val" data-f="hora" placeholder="HH:MM"></div>
       <div class="field"><label>Unidade / Complexo</label>

@@ -123,19 +123,26 @@
     const links = [
       // Para o Administrador, o Início é o painel de acompanhamento
       admin ? ['painel', 'painel.html', 'layout-dashboard', 'Início'] : ['inicio', 'index.html', 'house', 'Início'],
-      ['niat', 'niat.html', 'file-plus-2', 'Nova NIAT'],
-      ['5pq', 'cincoporques.html', 'list-tree', 'Novo 5 Porquês'],
-      ['lista', 'relatorios.html', 'folder-open', 'Relatórios']
+      ['lista', 'relatorios.html', 'folder-open', 'Investigações'],
+      ['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções'],
+      ['extintores', 'extintores.html', 'fire-extinguisher', 'Extintores'],
+      ['epi', 'epi.html', 'hard-hat', 'EPI']
     ];
-    if (admin) links.push(['usuarios', 'usuarios.html', 'users', 'Usuários'], ['config', 'configuracoes.html', 'settings', 'Configurações'], ['historico', 'historico.html', 'history', 'Histórico']);
-    else links.push(['painel', 'painel.html', 'layout-dashboard', 'Painel']);
+    if (!admin) links.push(['painel', 'painel.html', 'layout-dashboard', 'Painel']);
+    const adm = admin ? [['usuarios', 'usuarios.html', 'users', 'Usuários'], ['tecnicos', 'tecnicos.html', 'shield-check', 'Técnicos, gestores e unidades'],
+      ['config', 'configuracoes.html', 'settings', 'Configurações e checklists'], ['historico', 'historico.html', 'history', 'Histórico de alterações']] : [];
+    // páginas de criação marcam o módulo a que pertencem
+    const grupo = { niat: 'lista', '5pq': 'lista', geral: 'lista', inspecao: 'inspecoes', planoinsp: 'inspecoes' }[ativo] || ativo;
+    const admAtivo = adm.some(l => l[0] === ativo);
     el.innerHTML = `
       <a class="marca" href="${admin ? 'painel.html' : 'index.html'}">
         <img src="img/logo-db.png" alt="DB Agronegócios">
         <span><b>Sistema SST</b><small>Segurança do Trabalho</small></span>
       </a>
       <nav>${links.map(([k, href, ic, t]) =>
-        `<a href="${href}" class="${k === ativo ? 'ativo' : ''}" data-k="${k}">${window.ic(ic)}<span>${t}</span>${k === 'usuarios' ? '<span class="badge" id="badge-pend" hidden></span>' : ''}</a>`).join('')}
+        `<a href="${href}" class="${k === grupo ? 'ativo' : ''}" data-k="${k}">${window.ic(ic)}<span>${t}</span></a>`).join('')}
+        ${adm.length ? `<details class="menu-adm${admAtivo ? ' ativo' : ''}"><summary>${window.ic('settings')}<span>Administração</span><span class="badge" id="badge-pend" hidden></span>${window.ic('chevron-down')}</summary>
+          <div>${adm.map(([k, href, ic, t]) => `<a href="${href}" class="${k === ativo ? 'ativo' : ''}" data-k="${k}">${window.ic(ic)}<span>${t}</span>${k === 'usuarios' ? '<span class="badge" id="badge-pend2" hidden></span>' : ''}</a>`).join('')}</div></details>` : ''}
       </nav>
       <div class="usuario">
         <div class="nome-bloco" style="text-align:right">
@@ -146,10 +153,11 @@
         <button class="sair" type="button" title="Sair do sistema">${window.ic('log-out')}<span>Sair</span></button>
       </div>`;
     el.querySelector('button.sair').onclick = sair;
+    const det = el.querySelector('details.menu-adm');
+    if (det) document.addEventListener('click', e => { if (!det.contains(e.target)) det.open = false; });
     if (admin) {
       const { count } = await sb.from('perfis').select('id', { count: 'exact', head: true }).eq('situacao', 'pendente');
-      const b = document.getElementById('badge-pend');
-      if (b && count) { b.textContent = count; b.hidden = false; }
+      ['badge-pend', 'badge-pend2'].forEach(id => { const b = document.getElementById(id); if (b && count) { b.textContent = count; b.hidden = false; } });
     }
   }
 
@@ -269,6 +277,36 @@
     select.appendChild(o);
   }
 
+  // ── Número do relatório: o usuário digita só a sequência ──────────
+  // Tipo, unidade e ano ficam fixos ao redor do campo (ex.: NIAT-FSJ-[ 28 ]/2026)
+  function seqDe(numero) { const m = /-0*(\d+)\/\d{4}$/.exec(numero || ''); return m ? m[1] : ''; }
+  function campoNumero(input, tipo) {
+    const wrap = document.createElement('span');
+    wrap.className = 'num-wrap';
+    const pre = document.createElement('span'), suf = document.createElement('span');
+    pre.className = 'num-pre'; suf.className = 'num-suf';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.append(pre, input, suf);
+    input.maxLength = 6; input.inputMode = 'numeric'; input.style.textTransform = 'none';
+    input.title = 'Digite só o número sequencial. Tipo, unidade e ano são preenchidos automaticamente. Em branco, o sistema numera sozinho.';
+    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
+    return {
+      atualizar(unidade, ano) {
+        pre.textContent = (tipo === 'niat' ? 'NIAT' : '5PQ') + '-' + (unidade || '___') + '-';
+        suf.textContent = '/' + (ano || new Date().getFullYear());
+      }
+    };
+  }
+
+  // ── Técnicos de segurança (com as unidades de cada um) ────────────
+  async function tecnicos(incluirInativos) {
+    let q = sb.from('tecnicos').select('id,nome,perfil_id,ativo,tecnico_unidades(unidade)').order('nome');
+    if (!incluirInativos) q = q.eq('ativo', true);
+    const { data, error } = await q;
+    if (error) throw error;
+    return data.map(t => ({ ...t, unidades: (t.tecnico_unidades || []).map(u => u.unidade) }));
+  }
+
   // ── Usuários ativos (para o Administrador escolher o responsável) ─
   async function usuariosAtivos() {
     const { data, error } = await sb.from('perfis').select('id,nome,email,papel').eq('situacao', 'ativo').order('nome');
@@ -352,6 +390,6 @@
   window.SST = {
     sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param,
     traduzErro, toast, ic: (n, t) => window.ic(n, t), sessao, perfilAtual, exigirLogin, sair, barra, unidades, preencherUnidades,
-    siglaDe, LISTAS, opcoesListas, garantirOpcao, ETAPAS, opcoesEtapa, etiquetaEtapa, diasDesde, ICONES_GRUPO, iconeGrupo, STATUS_ACAO, hojeISO, situacaoAcao, novoId, opcoesStatus, ajustarConclusao, catalogoIshikawa, usuariosAtivos, seletorResponsavel, comprimirImagem, urlsFotos, lerCampos, escreverCampos, alteracoes
+    siglaDe, tecnicos, seqDe, campoNumero, LISTAS, opcoesListas, garantirOpcao, ETAPAS, opcoesEtapa, etiquetaEtapa, diasDesde, ICONES_GRUPO, iconeGrupo, STATUS_ACAO, hojeISO, situacaoAcao, novoId, opcoesStatus, ajustarConclusao, catalogoIshikawa, usuariosAtivos, seletorResponsavel, comprimirImagem, urlsFotos, lerCampos, escreverCampos, alteracoes
   };
 })();
