@@ -129,6 +129,9 @@
       ['epi', 'epi.html', 'hard-hat', 'EPI']
     ];
     if (!admin) links.push(['painel', 'painel.html', 'layout-dashboard', 'Painel']);
+    // módulos ainda em construção ficam fora do menu
+    const EM_BREVE = ['inspecoes', 'extintores', 'epi'];
+    for (let i = links.length - 1; i >= 0; i--) if (EM_BREVE.includes(links[i][0])) links.splice(i, 1);
     const adm = admin ? [['usuarios', 'usuarios.html', 'users', 'Usuários'], ['tecnicos', 'tecnicos.html', 'shield-check', 'Técnicos, gestores e unidades'],
       ['config', 'configuracoes.html', 'settings', 'Configurações e checklists'], ['historico', 'historico.html', 'history', 'Histórico de alterações']] : [];
     // páginas de criação marcam o módulo a que pertencem

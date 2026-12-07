@@ -218,8 +218,8 @@ function desenharGestores() {
     <tr data-g="${g.id}" class="${g.ativo ? '' : 'inativa'}">
       <td><input data-c="nome" value="${esc(g.nome)}"></td>
       <td><input data-c="cargo" value="${esc(g.cargo)}"></td>
-      <td><details class="g-uns"><summary style="cursor:pointer;font-size:12.5px">${g.unidades.length ? g.unidades.map(s => esc((unidades.find(u => u.sigla === s) || {}).nome || s)).join(', ') : '<span style="color:#9aa5b1">todas</span>'}</summary>
-        <div class="chips" style="margin-top:6px">${uns.map(u => `<label class="chip ${g.unidades.includes(u.sigla) ? 'on' : ''}"><input type="checkbox" data-u="${u.sigla}" ${g.unidades.includes(u.sigla) ? 'checked' : ''}>${esc(u.nome)}</label>`).join('')}</div></details></td>
+      <td><details class="g-uns"><summary style="cursor:pointer;font-size:12.5px">${(g.unidades || []).length ? (g.unidades || []).map(s => esc((unidades.find(u => u.sigla === s) || {}).nome || s)).join(', ') : '<span style="color:#9aa5b1">todas</span>'}</summary>
+        <div class="chips" style="margin-top:6px">${uns.map(u => `<label class="chip ${(g.unidades || []).includes(u.sigla) ? 'on' : ''}"><input type="checkbox" data-u="${u.sigla}" ${(g.unidades || []).includes(u.sigla) ? 'checked' : ''}>${esc(u.nome)}</label>`).join('')}</div></details></td>
       <td><button class="btn pequeno ${g.ativo ? 'perigo' : ''}" data-tg>${g.ativo ? 'Remover' : 'Reativar'}</button></td>
     </tr>`).join('') || '<tr><td colspan="4" class="vazio-p" style="color:var(--cinza)">Nenhum gestor cadastrado ainda.</td></tr>';
   $('t-gestores').querySelectorAll('input[data-c]').forEach(inp => {
