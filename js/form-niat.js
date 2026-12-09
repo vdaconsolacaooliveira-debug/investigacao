@@ -8,7 +8,9 @@ let perfil = null;
 const severities = [
   { cls: '',          band: SST.ic('triangle-alert') + ' ACIDENTE GRAVE',             val: 'grave' },
   { cls: 'leve',      band: SST.ic('triangle-alert') + ' ACIDENTE LEVE',              val: 'leve' },
-  { cls: 'incidente', band: SST.ic('triangle-alert') + ' INCIDENTE / QUASE ACIDENTE', val: 'incidente' }
+  { cls: 'incidente_alto',  band: SST.ic('triangle-alert') + ' INCIDENTE ALTO POTENCIAL',  val: 'incidente_alto' },
+  { cls: 'incidente_baixo', band: SST.ic('triangle-alert') + ' INCIDENTE BAIXO POTENCIAL', val: 'incidente_baixo' },
+  { cls: 'incidente', band: SST.ic('triangle-alert') + ' INCIDENTE — DEFINIR O POTENCIAL', val: 'incidente', antigo: true }
 ];
 let sevIdx = 0;
 function setSeverity(val) {
@@ -23,7 +25,7 @@ function setSeverity(val) {
   marcarSujo();
 }
 function setSeverityByLabel(val) { setSeverity(val); }
-function cycleSeverity() { setSeverity(severities[(sevIdx + 1) % severities.length].val); }
+function cycleSeverity() { const at = severities.filter(s => !s.antigo); setSeverity(at[(at.findIndex(s => s.val === severities[sevIdx].val) + 1) % at.length].val); }
 
 // ── Plano de ação (cada ação tem id, prazo e status) ──────────────
 let rowCount = 0;
@@ -326,6 +328,7 @@ async function salvar() {
   const c = dados.campos;
   if (!c.unidade) { toast('Escolha a Unidade / Complexo antes de salvar. Ela faz parte do número do relatório.', 'erro', 5000); document.getElementById('unidade').focus(); return false; }
   if (c.data && !SST.dataISO(c.data)) { toast('A data da ocorrência está inválida. Use DD/MM/AAAA.', 'erro'); return false; }
+  if (c.classificacao === 'incidente') { toast('Reclassifique: escolha Incidente Alto Potencial ou Incidente Baixo Potencial.', 'erro', 6000); document.getElementById('sev-select').focus(); return false; }
   b.disabled = true; b.innerHTML = SST.ic('loader-circle') + '<span>Salvando…</span>';
   try {
     const linha = {

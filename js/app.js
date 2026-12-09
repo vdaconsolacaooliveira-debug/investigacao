@@ -11,7 +11,10 @@
   const CLASSIF = {
     grave:     { rotulo: 'Acidente Grave', curto: 'Grave' },
     leve:      { rotulo: 'Acidente Leve', curto: 'Leve' },
-    incidente: { rotulo: 'Incidente / Quase Acidente', curto: 'Incidente' }
+    incidente_alto:  { rotulo: 'Incidente Alto Potencial', curto: 'Inc. alto potencial' },
+    incidente_baixo: { rotulo: 'Incidente Baixo Potencial', curto: 'Inc. baixo potencial' },
+    // registros antigos, antes da divisão por potencial
+    incidente: { rotulo: 'Incidente (definir o potencial)', curto: 'Incidente' }
   };
   const TIPOS = {
     niat: { rotulo: 'NIAT — Investigação', curto: 'NIAT', pagina: 'niat.html', cod: 'FOR 005-001' },

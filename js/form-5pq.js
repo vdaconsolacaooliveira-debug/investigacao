@@ -8,7 +8,9 @@ let perfil = null;
 const SEV = [
   { cls: '',          label: SST.ic('triangle-alert') + ' ACIDENTE GRAVE',             val: 'grave' },
   { cls: 'leve',      label: SST.ic('triangle-alert') + ' ACIDENTE LEVE',              val: 'leve' },
-  { cls: 'incidente', label: SST.ic('triangle-alert') + ' INCIDENTE / QUASE ACIDENTE', val: 'incidente' }
+  { cls: 'incidente_alto',  label: SST.ic('triangle-alert') + ' INCIDENTE ALTO POTENCIAL',  val: 'incidente_alto' },
+  { cls: 'incidente_baixo', label: SST.ic('triangle-alert') + ' INCIDENTE BAIXO POTENCIAL', val: 'incidente_baixo' },
+  { cls: 'incidente', label: SST.ic('triangle-alert') + ' INCIDENTE — DEFINIR O POTENCIAL', val: 'incidente', antigo: true }
 ];
 let sevIdx = 0;
 function setSeverity(v) {
@@ -19,7 +21,7 @@ function setSeverity(v) {
   document.getElementById('sev-select').value = SEV[sevIdx].val;
   marcarSujo();
 }
-function cycleSeverity() { setSeverity(SEV[(sevIdx + 1) % SEV.length].val); }
+function cycleSeverity() { const at = SEV.filter(s => !s.antigo); setSeverity(at[(at.findIndex(s => s.val === SEV[sevIdx].val) + 1) % at.length].val); }
 
 // ── Cadeias (mesmo layout do formulário original) ─────────────────
 let cadeiaCount = 0;
@@ -299,6 +301,7 @@ async function salvar() {
   campos.classificacao = document.getElementById('sev-select').value;
   if (!campos.unidade) { toast('Escolha a Unidade antes de salvar. Ela faz parte do número do relatório.', 'erro', 5000); document.getElementById('unidade').focus(); return; }
   if (campos.data_ocorrencia && !SST.dataISO(campos.data_ocorrencia)) { toast('A data da ocorrência está inválida. Use DD/MM/AAAA.', 'erro'); return; }
+  if (campos.classificacao === 'incidente') { toast('Reclassifique: escolha Incidente Alto Potencial ou Incidente Baixo Potencial.', 'erro', 6000); document.getElementById('sev-select').focus(); return; }
   const dados = { campos, cadeias: lerCadeias() };
   const linha = {
     classificacao: campos.classificacao,

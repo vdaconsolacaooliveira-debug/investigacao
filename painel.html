@@ -122,7 +122,7 @@
     <label>Unidade<select id="f-unidade"><option value="">Todas</option></select></label>
     <label>Ano da ocorrência<select id="f-ano"><option value="">Todos</option></select></label>
     <label>Tipo<select id="f-tipo"><option value="">NIAT e 5 Porquês</option><option value="niat">Só NIAT</option><option value="5pq">Só 5 Porquês</option></select></label>
-    <label>Classificação<select id="f-classif"><option value="">Todas</option><option value="grave">Grave</option><option value="leve">Leve</option><option value="incidente">Incidente / Quase acidente</option></select></label>
+    <label>Classificação<select id="f-classif"><option value="">Todas</option><option value="grave">Grave</option><option value="leve">Leve</option><option value="incidente_alto">Incidente alto potencial</option><option value="incidente_baixo">Incidente baixo potencial</option><option value="incidente">Incidente sem potencial definido</option></select></label>
     <button class="btn pequeno" id="b-limpar" type="button" style="height:36px">Limpar</button>
   </div>
 
@@ -196,7 +196,7 @@ const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(n).trim();
 const ORDEM_ST = ['concluida', 'andamento', 'pendente', 'atrasada'];
 const ETAPAS = Object.fromEntries(Object.entries(SST.ETAPAS).map(([k, v]) => [k, v.rotulo]));
-const COR_CLASSIF = { grave: '#B71247', leve: '#E07B00', incidente: '#2e7d32' };
+const COR_CLASSIF = { grave: '#B71247', leve: '#E07B00', incidente_alto: '#6B3FA0', incidente_baixo: '#2e7d32', incidente: '#9aa5b1' };
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 let perfil, relatorios = [], acoes = [], graficos = {}, replicadas = [], tecPorPerfil = {};
@@ -347,8 +347,8 @@ function desenharGraficos(rs, acs) {
   const rot = chaves.map(k => `${MESES[+k.slice(5, 7) - 1]}/${k.slice(2, 4)}`);
   grafico('g-mes', {
     type: 'bar',
-    data: { labels: rot.length ? rot : ['—'], datasets: ['grave', 'leve', 'incidente'].map(c => ({
-      label: CLASSIF[c].curto === 'Incidente' ? 'Incidente / Quase acidente' : CLASSIF[c].curto,
+    data: { labels: rot.length ? rot : ['—'], datasets: ['grave', 'leve', 'incidente_alto', 'incidente_baixo', 'incidente'].filter(c => c !== 'incidente' || rs.some(r => r.classificacao === 'incidente')).map(c => ({
+      label: CLASSIF[c].rotulo,
       data: chaves.map(k => comData.filter(r => r.classificacao === c && r.data_ocorrencia.startsWith(k)).length),
       backgroundColor: COR_CLASSIF[c], borderColor: css('--surface-1'), borderWidth: 2, borderRadius: 4, borderSkipped: false, maxBarThickness: 34 })) },
     options: { maintainAspectRatio: false,

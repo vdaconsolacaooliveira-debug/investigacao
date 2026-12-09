@@ -79,7 +79,8 @@
     user-select: none;
   }
   .severity-band.leve { background: #E07B00; }
-  .severity-band.incidente { background: #2e7d32; color: #fff; }
+  .severity-band.incidente, .severity-band.incidente_baixo { background: #2e7d32; color: #fff; }
+  .severity-band.incidente_alto { background: #6B3FA0; color: #fff; }
   .sev-hint { font-size: 10px; font-weight: normal; letter-spacing: 0; opacity: 0.7; margin-left: 8px; text-transform: none; }
 
   /* ── SECTIONS ── */
@@ -363,7 +364,7 @@
   <select id="sev-select" onchange="setSeverity(this.value)" title="Classificação">
     <option value="grave">Acidente Grave</option>
     <option value="leve">Acidente Leve</option>
-    <option value="incidente">Incidente / Quase Acidente</option>
+    <option value="incidente_alto">Incidente Alto Potencial</option><option value="incidente_baixo">Incidente Baixo Potencial</option><option value="incidente" hidden>Incidente (definir o potencial)</option>
   </select>
   <select id="situacao" title="Etapa em que o relatório está"></select>
   <label id="motivo-wrap" hidden>Motivo<input id="situacao-obs" type="text" maxlength="200" placeholder="Motivo (ex.: aguardando laudo médico)" title="Motivo da pausa ou do cancelamento"></label>
@@ -416,7 +417,7 @@
         <select id="class-secao1" data-f="classificacao" onchange="setSeverityByLabel(this.value)">
           <option value="grave">Acidente Grave</option>
           <option value="leve">Acidente Leve</option>
-          <option value="incidente">Incidente / Quase Acidente</option>
+          <option value="incidente_alto">Incidente Alto Potencial</option><option value="incidente_baixo">Incidente Baixo Potencial</option><option value="incidente" hidden>Incidente (definir o potencial)</option>
         </select>
       </div>
       <div class="field">
