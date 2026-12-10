@@ -6,6 +6,7 @@
 <title>Análise dos 5 Porquês</title>
 <link rel="icon" href="img/favicon.png">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: Arial, sans-serif; background: #e8e8e8; color: #1a1a1a; padding: 20px; font-size: 13px; }
@@ -291,6 +292,7 @@ body { padding: 0; }
   <select id="situacao" title="Etapa em que o relatório está"></select>
   <label id="motivo-wrap" hidden>Motivo<input id="situacao-obs" type="text" maxlength="200" placeholder="Motivo (ex.: aguardando laudo médico)" title="Motivo da pausa ou do cancelamento"></label>
   <select id="responsavel" hidden title="Responsável: quem vai ver e editar este relatório"></select>
+  <button type="button" id="b-transferir" hidden><i data-ic="arrow-left-right"></i><span>Transferir</span></button>
   <button class="primary" id="b-salvar" type="button"><i data-ic="save"></i><span>Salvar</span></button>
   <button type="button" onclick="window.print()" title="Imprimir ou salvar como PDF"><i data-ic="printer"></i><span>Imprimir</span></button>
   <button type="button" id="b-hist" hidden title="Histórico de alterações deste relatório" aria-label="Histórico"><i data-ic="history"></i></button>
@@ -363,6 +365,7 @@ body { padding: 0; }
 <script src="js/icones.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
+<script src="js/modulos.js"></script>
 <script src="js/form-5pq.js"></script>
 </body>
 </html>

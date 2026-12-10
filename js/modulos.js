@@ -163,5 +163,49 @@ window.MOD = (function () {
     };
   }
 
-  return { abas, janela, mascaraData, diasAte, somarDias, mesAno, isoMesAno, prazo, csv, baixar, norm, cpfValido, fmtCpf, buscaSugestao, quadroAssinatura };
+  // Transferir relatório(s) ou inspeção para outro responsável
+  // itens: [{id, numero, responsavel}]; tipo: 'relatorio' | 'inspecao'
+  async function transferir(itens, tipo = 'relatorio') {
+    const usuarios = await SST.usuariosAtivos();
+    const atuais = new Set(itens.map(i => i.responsavel));
+    const nomeDe = id => { const u = usuarios.find(x => x.id === id); return u ? (u.nome || u.email) : '—'; };
+    const v = await janela({
+      titulo: itens.length === 1 ? `Transferir ${itens[0].numero}` : `Transferir ${itens.length} relatórios`,
+      botao: 'Transferir',
+      campos: [
+        { k: 'novo', rot: 'Novo responsável', tipo: 'select', ob: true, inteiro: true,
+          op: [['', 'Escolha…'], ...usuarios.filter(u => !(atuais.size === 1 && atuais.has(u.id))).map(u => [u.id, (u.nome || u.email) + (u.papel === 'admin' ? ' (Administrador)' : '')])] },
+        { k: 'motivo', rot: 'Motivo (fica no histórico)', inteiro: true, attrs: 'maxlength="200" placeholder="Ex.: técnico mudou de unidade, férias"' }
+      ],
+      html: `<p style="font-size:12.5px;color:var(--cinza);margin:4px 0 0">Hoje com: <b>${esc([...atuais].map(nomeDe).join(', '))}</b>. O novo responsável passa a ver e editar${tipo === 'relatorio' ? ' (o 5 Porquês ligado à NIAT vai junto)' : ''}; quem transferiu deixa de ver, a menos que seja Administrador.</p>`
+    });
+    if (!v) return null;
+    const { error } = tipo === 'inspecao'
+      ? await SST.sb.rpc('transferir_inspecao', { p_id: itens[0].id, p_novo: v.novo, p_motivo: v.motivo })
+      : await SST.sb.rpc('transferir_relatorios', { p_ids: itens.map(i => i.id), p_novo: v.novo, p_motivo: v.motivo });
+    if (error) { SST.toast(SST.traduzErro(error), 'erro', 6000); return null; }
+    SST.toast(`Transferido para ${nomeDe(v.novo)}.`, 'ok', 4000);
+    return { novo: v.novo, nome: nomeDe(v.novo) };
+  }
+
+  // Botão "Transferir" nos formulários de NIAT e 5 Porquês
+  async function botaoTransferir(btn, registro, perfil, antesDe) {
+    if (!registro.id) { btn.hidden = true; return; }
+    const { data } = await SST.sb.from('relatorios').select('id,numero,tipo,responsavel,niat_id').eq('id', registro.id).maybeSingle();
+    if (!data) { btn.hidden = true; return; }
+    const pode = perfil.papel === 'admin' || data.responsavel === perfil.id;
+    btn.hidden = !pode;
+    const filho = data.tipo === '5pq' && data.niat_id;
+    btn.disabled = !!filho;
+    btn.title = filho ? 'Este 5 Porquês segue a NIAT de origem. Transfira a NIAT.' : 'Passar este relatório para outro responsável';
+    btn.onclick = async () => {
+      if (antesDe && !(await antesDe())) return;
+      const r = await transferir([data], 'relatorio');
+      if (!r) return;
+      if (perfil.papel !== 'admin') { setTimeout(() => location.href = 'relatorios.html', 1200); return; }
+      botaoTransferir(btn, registro, perfil, antesDe);
+    };
+  }
+
+  return { transferir, botaoTransferir, abas, janela, mascaraData, diasAte, somarDias, mesAno, isoMesAno, prazo, csv, baixar, norm, cpfValido, fmtCpf, buscaSugestao, quadroAssinatura };
 })();

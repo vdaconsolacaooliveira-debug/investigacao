@@ -309,6 +309,9 @@ function mostrarNumero() {
     document.getElementById('unidade').title = 'A unidade faz parte do número e não pode ser trocada depois de salvar.';
     atualizarFilho();
     document.title = registro.numero + ' — NIAT';
+    // Depois de salvo, a troca de responsável é pela transferência (fica no histórico)
+    document.getElementById('responsavel').hidden = true;
+    MOD.botaoTransferir(document.getElementById('b-transferir'), registro, perfil, async () => { if (SST.alteracoes.sujo) await salvar(); return !SST.alteracoes.sujo; });
   }
 }
 

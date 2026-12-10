@@ -60,6 +60,7 @@
     <div class="barra-insp">
       <span class="num" id="num"></span>
       <span id="salvo" style="font-size:12px;color:var(--cinza)"></span>
+      <button class="btn" type="button" id="b-transferir" hidden><i data-ic="arrow-left-right"></i><span>Transferir</span></button>
       <button class="btn" type="button" id="b-imprimir"><i data-ic="printer"></i><span>Imprimir</span></button>
       <button class="btn" type="button" id="b-finalizar"><i data-ic="circle-check"></i><span>Finalizar</span></button>
       <button class="btn primario" type="button" id="b-salvar"><i data-ic="save"></i><span>Salvar</span></button>
@@ -229,7 +230,7 @@ function aplicarModo() {
   $('b-finalizar').onclick = fin ? async () => { const { error } = await sb.from('inspecoes').update({ situacao: 'aberta' }).eq('id', insp.id); if (error) return toast(traduzErro(error), 'erro'); insp.situacao = 'aberta'; aplicarModo(); } : finalizar;
   $('num').innerHTML = esc(insp.numero) + (fin ? ' <span class="marca-st ok" style="font-family:inherit">finalizada</span>' : ' <span class="marca-st aviso" style="font-family:inherit">em andamento</span>');
   document.querySelectorAll('#b-apont, #b-elogio').forEach(b => b.hidden = fin || !podeEditar);
-  $('b-salvar').hidden = !podeEditar; $('b-finalizar').hidden = !podeEditar;
+  $('b-salvar').hidden = !podeEditar; $('b-finalizar').hidden = !podeEditar; $('b-transferir').hidden = !podeEditar;
 }
 
 (async function () {
@@ -252,6 +253,13 @@ function aplicarModo() {
   $('cab-print-sub').textContent = `${insp.numero} · ${insp.nr} — ${insp.titulo} · ${un.nome || insp.unidade} · ${SST.dataBR(insp.data)}${insp.local ? ' · ' + insp.local : ''}`;
   ['f-data', 'f-local', 'f-obs'].forEach(i => $(i).addEventListener('input', marcarSujo));
   $('b-salvar').onclick = () => salvar();
+  $('b-transferir').onclick = async () => {
+    if (sujo && !(await salvar(true))) return;
+    const r = await MOD.transferir([{ id: insp.id, numero: insp.numero, responsavel: insp.responsavel }], 'inspecao');
+    if (!r) return;
+    insp.responsavel = r.novo;
+    if (eu.papel !== 'admin') setTimeout(() => location.href = 'inspecoes.html', 1200);
+  };
   $('b-imprimir').onclick = async () => { if (sujo) await salvar(true); window.print(); };
   $('b-apont').onclick = () => { insp.itens.push({ id: SST.novoId(), tipo: 'avulso', texto: '', res: 'NC', acao: { id: SST.novoId(), oque: '', gestor_id: '', quem: '', prazo: '', status: 'pendente' }, fotos: [] }); marcarSujo(); desenharItens(); desenharResumo(); const l = $('itens').lastElementChild; l.scrollIntoView({ block: 'center' }); l.querySelector('[data-c=texto]').focus(); };
   $('b-elogio').onclick = () => { insp.itens.push({ id: SST.novoId(), tipo: 'elogio', texto: '', res: '', fotos: [] }); marcarSujo(); desenharItens(); desenharResumo(); const l = $('itens').lastElementChild; l.scrollIntoView({ block: 'center' }); l.querySelector('[data-c=texto]').focus(); };

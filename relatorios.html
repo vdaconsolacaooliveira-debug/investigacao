@@ -6,6 +6,7 @@
 <title>Relatórios — Sistema SST</title>
 <link rel="icon" href="img/favicon.png">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modulos.css">
 </head>
 <body class="sst-app">
 <header id="sst-appbar"></header>
@@ -41,10 +42,12 @@
     <div class="tabela-wrap">
       <table class="tabela">
         <thead><tr id="cab"></tr></thead>
-        <tbody id="corpo"><tr><td colspan="10"><div class="carregando" style="min-height:160px"><div><div class="giro"></div>Carregando…</div></div></td></tr></tbody>
+        <tbody id="corpo"><tr><td colspan="11"><div class="carregando" style="min-height:160px"><div><div class="giro"></div>Carregando…</div></div></td></tr></tbody>
       </table>
     </div>
-    <div class="rodape-lista"><span id="contagem"></span><span>Clique na linha para abrir o relatório</span></div>
+    <div class="rodape-lista"><span id="contagem"></span>
+      <span id="sel-barra" hidden><button class="btn pequeno primario" type="button" id="b-transf-sel"></button> <a href="#" id="b-limpar-sel" style="font-size:12px">limpar seleção</a></span>
+      <span>Clique na linha para abrir o relatório</span></div>
   </div>
 </main>
 
@@ -52,14 +55,18 @@
 <script src="js/icones.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
+<script src="js/modulos.js"></script>
 <script>
 const { sb, esc, toast, traduzErro, CLASSIF, TIPOS } = SST;
-let perfil, todos = [], ordem = { campo: 'numero_ord', desc: true };
+let perfil, todos = [], ordem = { campo: 'numero_ord', desc: true }, selecionados = new Set();
+// pode transferir: Administrador ou o responsável; 5 Porquês filho segue a NIAT
+const podeTransferir = r => (perfil.papel === 'admin' || r.responsavel === perfil.id) && !(r.tipo === '5pq' && r.niat_id);
 const $ = id => document.getElementById(id);
 
 function normal(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
 const colunas = () => [
+  [null, '<input type="checkbox" id="sel-todos" title="Marcar todos os que você pode transferir">'],
   ['numero_ord', 'Nº'],
   ['tipo', 'Tipo'],
   ['unidade_nome', 'Unidade'],
@@ -101,12 +108,13 @@ function desenhar() {
   });
   $('contagem').textContent = `${l.length} de ${todos.length} relatório(s)`;
   if (!l.length) {
-    $('corpo').innerHTML = `<tr><td colspan="10"><div class="vazio"><div class="ic">${SST.ic('search-x', 40)}</div>${todos.length ? 'Nenhum relatório encontrado com esses filtros.' : 'Nenhum relatório cadastrado ainda.'}</div></td></tr>`;
+    $('corpo').innerHTML = `<tr><td colspan="11"><div class="vazio"><div class="ic">${SST.ic('search-x', 40)}</div>${todos.length ? 'Nenhum relatório encontrado com esses filtros.' : 'Nenhum relatório cadastrado ainda.'}</div></td></tr>`;
     return;
   }
   const admin = perfil.papel === 'admin';
   $('corpo').innerHTML = l.map(r => `
     <tr data-id="${r.id}" data-tipo="${r.tipo}">
+      <td>${podeTransferir(r) ? `<input type="checkbox" data-sel="${r.id}" ${selecionados.has(r.id) ? 'checked' : ''}>` : ''}</td>
       <td class="num">${esc(r.numero)}${r.niat_numero ? `<span class="sub" title="Relatório pai">${SST.ic('corner-left-up', 11)} pai: ${esc(r.niat_numero)}</span>` : ''}${r._filho ? `<span class="sub" title="Relatório filho">${SST.ic('corner-down-right', 11)} filho: ${esc(r._filho)}</span>` : ''}</td>
       <td><span class="etiqueta ${r.tipo === 'niat' ? 'niat' : 'pq'}">${TIPOS[r.tipo].curto}</span></td>
       <td>${esc(r.unidade_nome)}</td>
@@ -116,13 +124,32 @@ function desenhar() {
       <td>${SST.etiquetaEtapa(r.situacao)}</td>
       ${admin ? `<td>${esc(r.responsavel_nome || '—')}${r.criado_por !== r.responsavel && r.autor ? `<span class="sub">criado por ${esc(SST.primeiroNome(r.autor))}</span>` : ''}</td>` : ''}
       <td>${SST.dataHoraBR(r.atualizado_em)}</td>
-      <td class="acoes">${admin ? `<button class="btn pequeno perigo" data-excluir="${r.id}" title="Excluir" aria-label="Excluir">${SST.ic('trash-2', 14)}</button>` : ''}</td>
+      <td class="acoes">${podeTransferir(r) ? `<button class="btn pequeno" data-transf="${r.id}" title="Transferir para outro responsável" aria-label="Transferir">${SST.ic('arrow-left-right', 14)}</button> ` : ''}${admin ? `<button class="btn pequeno perigo" data-excluir="${r.id}" title="Excluir" aria-label="Excluir">${SST.ic('trash-2', 14)}</button>` : ''}</td>
     </tr>`).join('');
   $('corpo').querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = e => {
-    if (e.target.closest('[data-excluir]')) return;
+    if (e.target.closest('[data-excluir],[data-transf],[data-sel]')) return;
     location.href = `${TIPOS[tr.dataset.tipo].pagina}?id=${tr.dataset.id}`;
   });
   $('corpo').querySelectorAll('[data-excluir]').forEach(b => b.onclick = () => excluir(b.dataset.excluir));
+  $('corpo').querySelectorAll('[data-transf]').forEach(b => b.onclick = () => transferir([b.dataset.transf]));
+  $('corpo').querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { c.checked ? selecionados.add(c.dataset.sel) : selecionados.delete(c.dataset.sel); barraSel(); });
+  const st = $('sel-todos'), marcaveis = l.filter(podeTransferir);
+  if (st) { st.checked = marcaveis.length > 0 && marcaveis.every(r => selecionados.has(r.id)); st.disabled = !marcaveis.length; }
+  if (st) st.onchange = () => { l.filter(podeTransferir).forEach(r => st.checked ? selecionados.add(r.id) : selecionados.delete(r.id)); desenhar(); };
+  barraSel();
+}
+function barraSel() {
+  $('sel-barra').hidden = !selecionados.size;
+  $('b-transf-sel').innerHTML = `${SST.ic('arrow-left-right', 13)}<span>Transferir ${selecionados.size} selecionado(s)</span>`;
+}
+async function transferir(ids) {
+  const itens = todos.filter(r => ids.includes(r.id));
+  const res = await MOD.transferir(itens.map(r => ({ id: r.id, numero: r.numero, responsavel: r.responsavel })));
+  if (!res) return;
+  const afetados = new Set(ids);
+  todos.forEach(r => { if (afetados.has(r.id) || afetados.has(r.niat_id)) { r.responsavel = res.novo; r.responsavel_nome = res.nome; } });
+  if (perfil.papel !== 'admin') todos = todos.filter(r => r.responsavel === perfil.id);
+  selecionados.clear(); desenhar();
 }
 
 async function excluir(id) {
@@ -166,7 +193,8 @@ function exportarCSV() {
 
   const { data, error } = await sb.from('lista_relatorios').select('*').order('atualizado_em', { ascending: false }).limit(5000);
   if (error) { toast(traduzErro(error), 'erro'); return; }
-  todos = data.map(r => ({
+  // o técnico vê, só para consulta, a NIAT de origem de ação replicada para ele; ela não entra na lista dele
+  todos = data.filter(r => perfil.papel === 'admin' || r.responsavel === perfil.id).map(r => ({
     ...r,
     numero_ord: `${r.ano}-${r.tipo}-${r.unidade}-${String(r.sequencia).padStart(5, '0')}`,
     _texto: normal([r.numero, r.niat_numero, r.envolvido, r.resumo, r.unidade_nome, r.unidade, r.autor, r.responsavel_nome, TIPOS[r.tipo].curto].join(' '))
@@ -175,6 +203,8 @@ function exportarCSV() {
   todos.forEach(r => { if (r.niat_id) filhos[r.niat_id] = r.numero; });
   todos.forEach(r => { if (filhos[r.id]) { r._filho = filhos[r.id]; r._texto += ' ' + normal(r._filho); } });
   ordem = { campo: 'atualizado_em', desc: true };
+  $('b-transf-sel').onclick = () => transferir([...selecionados]);
+  $('b-limpar-sel').onclick = e => { e.preventDefault(); selecionados.clear(); desenhar(); };
 
   if (perfil.papel === 'admin') {
     const resp = {}; todos.forEach(r => { if (r.responsavel) resp[r.responsavel] = r.responsavel_nome || '—'; });

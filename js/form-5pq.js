@@ -293,6 +293,9 @@ function mostrarNumero() {
   un.disabled = true;
   un.title = 'A unidade faz parte do número e não pode ser trocada depois de salvar.';
   document.title = registro.numero + ' — 5 Porquês';
+  // Depois de salvo, a troca de responsável é pela transferência (fica no histórico)
+  document.getElementById('responsavel').hidden = true;
+  MOD.botaoTransferir(document.getElementById('b-transferir'), registro, perfil, async () => { if (SST.alteracoes.sujo) await salvar(); return !SST.alteracoes.sujo; });
 }
 
 async function salvar() {

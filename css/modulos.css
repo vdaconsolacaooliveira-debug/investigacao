@@ -31,7 +31,7 @@
 .marca-st.info { background: var(--azul-claro); color: var(--azul); }
 .marca-st svg.ic { width: 12px; height: 12px; }
 
-dialog.dlg { border: none; border-radius: 12px; padding: 0; width: min(720px, 95vw); max-height: 92vh; box-shadow: 0 24px 60px rgba(0,0,0,.3); }
+dialog.dlg { margin: auto; inset: 0; position: fixed; border: none; border-radius: 12px; padding: 0; width: min(720px, 95vw); max-height: 92vh; box-shadow: 0 24px 60px rgba(0,0,0,.3); }
 dialog.dlg.largo { width: min(980px, 96vw); }
 dialog.dlg::backdrop { background: rgba(15, 23, 42, .45); }
 dialog.dlg form { display: flex; flex-direction: column; max-height: 92vh; }
