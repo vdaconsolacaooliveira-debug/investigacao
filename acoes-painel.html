@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel de Ações — Sistema SST</title>
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .viz-root {
+    --surface-1: #ffffff; --text-primary: #1a1a1a; --text-secondary: #52514e; --grid: #eceef1;
+    --st-concluida: #0ca30c; --st-andamento: #2a78d6; --st-pendente: #eda100; --st-atrasada: #d03b3b; --st-cancelada: #9aa5b1;
+  }
+  .sst-main.pa { max-width: 1360px; }
+  .filtros.pa-f { grid-template-columns: repeat(4, 1fr); align-items: end; gap: 10px 12px; }
+  .filtros.pa-f label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--cinza); font-weight: 600; }
+  .filtros.pa-f .linha-btn { display: flex; gap: 8px; align-items: end; }
+  @media (max-width: 980px) { .filtros.pa-f { grid-template-columns: 1fr 1fr; } }
+  .periodos { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 1 / -1; }
+  .periodos button { font: inherit; font-size: 12px; padding: 4px 10px; border: 1px solid #cfd5dd; border-radius: 14px; background: #fff; cursor: pointer; color: var(--text-secondary); }
+  .periodos button.on { background: var(--azul); border-color: var(--azul); color: #fff; }
+
+  .ao-vivo { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+  .ao-vivo i { width: 8px; height: 8px; border-radius: 50%; background: #9aa5b1; display: inline-block; }
+  .ao-vivo.on i { background: #0ca30c; box-shadow: 0 0 0 0 rgba(12,163,12,.5); animation: pulso 2s infinite; }
+  @keyframes pulso { 0% { box-shadow: 0 0 0 0 rgba(12,163,12,.45); } 70% { box-shadow: 0 0 0 8px rgba(12,163,12,0); } 100% { box-shadow: 0 0 0 0 rgba(12,163,12,0); } }
+
+  .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 600px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { padding: 14px 16px; }
+  .kpi .v { font-size: 28px; font-weight: 700; color: var(--text-primary); line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .kpi .r { font-size: 12px; color: var(--text-secondary); margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+  .kpi .s { font-size: 11px; color: var(--cinza); margin-top: 2px; }
+  .kpi.alerta-kpi { border-left: 4px solid var(--st-atrasada); }
+  .kpi.alerta-kpi .v { color: var(--st-atrasada); }
+  .kpi .medidor { height: 6px; border-radius: 3px; background: var(--grid); margin-top: 8px; overflow: hidden; }
+  .kpi .medidor span { display: block; height: 100%; background: var(--st-concluida); border-radius: 3px; }
+
+  .grade { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 16px; }
+  .grade.g3 { grid-template-columns: 1fr 1.6fr; }
+  @media (max-width: 1000px) { .grade, .grade.g3 { grid-template-columns: 1fr; } }
+  .graf { padding: 16px 18px; }
+  .graf h3, .bloco h3 { margin: 0 0 2px; font-size: 15px; color: var(--azul); }
+  .graf p.sub, .bloco p.sub { margin: 0 0 12px; font-size: 12px; color: var(--cinza); }
+  .graf .area { position: relative; height: 290px; }
+  .graf .area.alta { height: 340px; }
+  .bloco .cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 16px 18px 10px; flex-wrap: wrap; }
+  .bloco table.tabela td, .bloco table.tabela th { padding: 9px 10px; }
+  .num-r { text-align: right; font-variant-numeric: tabular-nums; }
+  .st { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .st i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  select.mudar-st { font: inherit; font-size: 12px; padding: 4px 6px; border: 1px solid #dfe3e8; border-radius: 6px; background: #fff; cursor: pointer; margin-top: 4px; }
+  .prazo-atr { color: var(--st-atrasada); font-weight: 700; }
+  .dias { display: block; font-size: 10px; color: var(--st-atrasada); }
+  a.rel { color: var(--azul); font-weight: 700; text-decoration: none; font-family: Consolas, "Courier New", monospace; font-size: 12px; white-space: nowrap; }
+  .tipo-t { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 8px; background: #eef2f7; color: #43506b; margin-top: 2px; }
+  .vazio-p { padding: 26px; text-align: center; color: var(--cinza); font-size: 13px; }
+  .acoes-f { display: flex; gap: 8px; flex-wrap: wrap; }
+  .acoes-f input { font: inherit; font-size: 12px; padding: 6px 8px; border: 1px solid #cfd5dd; border-radius: 6px; min-width: 220px; }
+  tr.flash td { animation: flash 2.2s ease-out; }
+  @keyframes flash { from { background: #fff6c8; } to { background: transparent; } }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+
+<main class="sst-main pa viz-root">
+  <div class="sst-titulo">
+    <div>
+      <h1>Painel de Ações</h1>
+      <p id="sub">Todas as ações (NIAT, replicadas e inspeções) com filtros e gráficos. Quando um técnico muda o status, o painel se atualiza sozinho.</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="ao-vivo" id="ao-vivo" title="Atualização automática"><i></i><span>Conectando…</span></span>
+      <button class="btn" id="b-csv" type="button"><i data-ic="file-spreadsheet"></i><span>Exportar CSV</span></button>
+    </div>
+  </div>
+
+  <div class="sst-card filtros pa-f">
+    <label>Unidade<select id="f-unidade"><option value="">Todas</option></select></label>
+    <label id="lb-tecnico">Técnico responsável<select id="f-tecnico"><option value="">Todos</option></select></label>
+    <label>Tipo de ação<select id="f-tipo">
+      <option value="">Todos os tipos</option><option value="niat">Plano de ação da NIAT</option>
+      <option value="rep">Replicada para outra unidade</option><option value="insp">Inspeção de NR</option></select></label>
+    <label>Situação<select id="f-sit">
+      <option value="">Todas</option><option value="abertas">Abertas (pendente, em andamento, atrasada)</option>
+      <option value="atrasada">Atrasadas</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option>
+      <option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option></select></label>
+    <label>Filtrar data por<select id="f-base">
+      <option value="prazo">Prazo da ação</option><option value="criada">Data de criação da ação</option>
+      <option value="ocorrencia">Data da ocorrência / inspeção</option><option value="conclusao">Data de conclusão</option></select></label>
+    <label>De<input type="date" id="f-de"></label>
+    <label>Até<input type="date" id="f-ate"></label>
+    <div class="linha-btn"><button class="btn pequeno" id="b-limpar" type="button" style="height:36px">Limpar filtros</button></div>
+    <div class="periodos" id="periodos">
+      <button data-p="mes">Este mês</button><button data-p="30">Últimos 30 dias</button><button data-p="90">Últimos 90 dias</button>
+      <button data-p="ano">Este ano</button><button data-p="prox30">Vencem nos próximos 30 dias</button><button data-p="">Todo o período</button>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grade g3">
+    <section class="sst-card graf">
+      <h3>Situação das ações</h3>
+      <p class="sub">Atrasada = prazo vencido e ainda não concluída.</p>
+      <div class="area"><canvas id="g-sit" role="img" aria-label="Ações por situação"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Criadas × concluídas por mês</h3>
+      <p class="sub">Linha: ações abertas acumuladas no fim de cada mês.</p>
+      <div class="area"><canvas id="g-mes" role="img" aria-label="Ações criadas e concluídas por mês"></canvas></div>
+    </section>
+  </div>
+
+  <div class="grade">
+    <section class="sst-card graf" id="bl-tec">
+      <h3>Ações por técnico</h3>
+      <p class="sub">Situação das ações de cada técnico responsável. Clique numa barra para filtrar.</p>
+      <div class="area alta"><canvas id="g-tec" role="img" aria-label="Ações por técnico"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Ações por unidade</h3>
+      <p class="sub">Clique numa barra para filtrar a unidade.</p>
+      <div class="area alta"><canvas id="g-un" role="img" aria-label="Ações por unidade"></canvas></div>
+    </section>
+  </div>
+
+  <div class="grade">
+    <section class="sst-card graf">
+      <h3>Ações por tipo</h3>
+      <p class="sub">De onde vem cada ação.</p>
+      <div class="area"><canvas id="g-tipo" role="img" aria-label="Ações por tipo"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Tempo de atraso</h3>
+      <p class="sub">Ações atrasadas, por dias além do prazo.</p>
+      <div class="area"><canvas id="g-atraso" role="img" aria-label="Ações atrasadas por faixa de dias"></canvas></div>
+    </section>
+  </div>
+
+  <section class="sst-card bloco" style="margin-bottom:16px">
+    <div class="cab"><div><h3>Quem está com as ações</h3><p class="sub" style="margin:0">Pelo campo "Quem irá fazer" / responsável da ação.</p></div></div>
+    <div class="tabela-wrap" id="t-quem"></div>
+  </section>
+
+  <section class="sst-card bloco">
+    <div class="cab">
+      <div><h3>Lista de ações</h3><p class="sub" style="margin:0" id="lista-sub"></p></div>
+      <div class="acoes-f"><input id="f-busca" type="search" placeholder="Pesquisar ação, pessoa ou relatório…"></div>
+    </div>
+    <div class="tabela-wrap" id="t-acoes"></div>
+  </section>
+</main>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/chart.umd.min.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script>
+const { sb, esc, toast, traduzErro, STATUS_ACAO } = SST;
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(n).trim();
+const ORDEM_ST = ['concluida', 'andamento', 'pendente', 'atrasada', 'cancelada'];
+const ABERTAS = ['pendente', 'andamento', 'atrasada'];
+const TIPOS = { niat: 'Plano de ação da NIAT', rep: 'Replicada', insp: 'Inspeção de NR' };
+const COR_TIPO = { niat: '#2a78d6', rep: '#6B3FA0', insp: '#0f8a8a' };
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+let perfil, admin, acoes = [], unidades = [], graficos = {}, mudadas = new Set();
+
+// ── Carga dos dados (as três origens de ação) ───────────────────
+async function carregar() {
+  const [r1, r2, r3, r4, tecs, pfs] = await Promise.all([
+    sb.from('relatorios').select('id,tipo,numero,unidade,responsavel,classificacao,data_ocorrencia,dados').eq('tipo', 'niat'),
+    sb.from('lista_relatorios').select('id,responsavel_nome'),
+    sb.from('acoes_replicadas').select('*'),
+    sb.from('inspecoes').select('id,numero,unidade,nr,titulo,data,responsavel,itens'),
+    SST.tecnicos(true).catch(() => []),
+    admin ? SST.usuariosAtivos().catch(() => []) : Promise.resolve([])
+  ]);
+  const err = [r1, r2, r3].find(x => x.error); if (err) throw err.error;
+  const nomeRel = Object.fromEntries((r2.data || []).map(l => [l.id, l.responsavel_nome]));
+  const nomePerfil = Object.fromEntries(pfs.map(p => [p.id, p.nome]));
+  nomePerfil[perfil.id] = perfil.nome;
+  const tecPorId = Object.fromEntries(tecs.map(t => [t.id, t]));
+  tecs.forEach(t => { if (t.perfil_id && !nomePerfil[t.perfil_id]) nomePerfil[t.perfil_id] = t.nome; });
+
+  const lista = [];
+  // 1) Plano de ação das NIATs
+  (r1.data || []).forEach(r => {
+    if (!admin && r.responsavel !== perfil.id) return;
+    ((r.dados || {}).acoes || []).forEach((a, i) => {
+      if (!(a.oque || '').trim()) return;
+      lista.push({ tipo: 'niat', chave: a.id || 'i' + i, rid: r.id, numero: r.numero, link: 'niat.html?id=' + r.id,
+        tecnico: r.responsavel, tecnico_nome: nomeRel[r.id] || nomePerfil[r.responsavel] || '—',
+        uns: [r.unidade], oque: a.oque, quem: a.quem || '', prazo: a.quando || '', status: a.status || 'pendente',
+        concluida_em: a.concluida_em || null, criadaISO: (a.criado_em || '').slice(0, 10) || r.data_ocorrencia, ocorrISO: r.data_ocorrencia,
+        origem: 'Plano de ação' });
+    });
+  });
+  // 2) Ações replicadas para técnicos de outras unidades
+  (r3.data || []).forEach(x => {
+    const t = tecPorId[x.tecnico_id] || {};
+    if (!admin && t.perfil_id !== perfil.id) return;
+    lista.push({ tipo: 'rep', chave: x.id, rep: x.id, rid: x.relatorio_id, numero: x.origem_numero, link: 'niat.html?id=' + x.relatorio_id,
+      tecnico: t.perfil_id || 'tec:' + x.tecnico_id, tecnico_nome: x.tecnico_nome || t.nome || '—',
+      uns: (t.unidades && t.unidades.length) ? t.unidades : [], oque: x.acao, quem: x.tecnico_nome || '', prazo: x.prazo || '',
+      status: x.status || 'pendente', concluida_em: x.concluida_em, criadaISO: (x.criado_em || '').slice(0, 10), ocorrISO: (x.criado_em || '').slice(0, 10),
+      origem: 'Replicada da ' + x.origem_numero });
+  });
+  // 3) Ações das não conformidades das inspeções
+  if (!r4.error) (r4.data || []).forEach(ins => {
+    if (!admin && ins.responsavel !== perfil.id) return;
+    (ins.itens || []).forEach(it => {
+      const a = it.acao;
+      if (it.res !== 'NC' || !a || !(a.oque || a.gestor_id)) return;
+      lista.push({ tipo: 'insp', chave: a.id, insp: ins.id, rid: ins.id, numero: ins.numero, link: 'inspecao.html?id=' + ins.id,
+        tecnico: ins.responsavel, tecnico_nome: nomePerfil[ins.responsavel] || '—', uns: [ins.unidade],
+        oque: a.oque || it.texto, quem: a.quem || '', prazo: a.prazo || '', status: a.status || 'pendente', concluida_em: a.concluida_em || null,
+        criadaISO: (a.criado_em || '').slice(0, 10) || ins.data, ocorrISO: ins.data, origem: `${ins.nr} — ${it.texto || ''}` });
+    });
+  });
+  lista.forEach(a => {
+    a.prazoISO = SST.dataISO(a.prazo);
+    a.sit = SST.situacaoAcao({ status: a.status, quando: a.prazo });
+    a.uns_nome = a.uns.map(u => (unidades.find(x => x.sigla === u) || {}).nome || u);
+    if (!a.uns.length) a.uns_nome = ['(sem unidade)'];
+  });
+  acoes = lista;
+}
+
+// ── Filtros ───────────────────────────────────────────────────────
+function dataBase(a) {
+  return { prazo: a.prazoISO, criada: a.criadaISO, ocorrencia: a.ocorrISO, conclusao: a.concluida_em }[$('f-base').value] || null;
+}
+function filtradas(semBusca) {
+  const u = $('f-unidade').value, t = $('f-tecnico').value, tp = $('f-tipo').value, s = $('f-sit').value, de = $('f-de').value, ate = $('f-ate').value;
+  const termos = semBusca ? [] : norm($('f-busca').value).split(/\s+/).filter(Boolean);
+  return acoes.filter(a => (!u || a.uns.includes(u)) && (!t || a.tecnico === t) && (!tp || a.tipo === tp) &&
+    (s === 'abertas' ? ABERTAS.includes(a.sit) : !s || a.sit === s) &&
+    ((!de && !ate) || ((d => d && (!de || d >= de) && (!ate || d <= ate))(dataBase(a)))) &&
+    termos.every(x => norm([a.oque, a.quem, a.numero, a.tecnico_nome, a.uns_nome.join(' '), a.origem].join(' ')).includes(x)));
+}
+function periodo(p) {
+  const hoje = SST.hojeISO(), d = new Date(), iso = x => x.toISOString().slice(0, 10);
+  const menos = n => iso(new Date(Date.now() - n * 864e5)), mais = n => iso(new Date(Date.now() + n * 864e5));
+  let de = '', ate = '';
+  if (p === 'mes') { de = hoje.slice(0, 8) + '01'; ate = iso(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12)); }
+  if (p === '30') { de = menos(30); ate = hoje; }
+  if (p === '90') { de = menos(90); ate = hoje; }
+  if (p === 'ano') { de = hoje.slice(0, 4) + '-01-01'; ate = hoje.slice(0, 4) + '-12-31'; }
+  if (p === 'prox30') { de = hoje; ate = mais(30); $('f-base').value = 'prazo'; $('f-sit').value = 'abertas'; }
+  $('f-de').value = de; $('f-ate').value = ate;
+  marcarPeriodo(p);
+  desenhar();
+}
+function marcarPeriodo(p) { document.querySelectorAll('#periodos button').forEach(b => b.classList.toggle('on', b.dataset.p === p)); }
+
+// ── Indicadores ───────────────────────────────────────────────────
+function contar(l) {
+  const c = { total: l.length, concluida: 0, andamento: 0, pendente: 0, atrasada: 0, cancelada: 0, noPrazo: 0 };
+  l.forEach(a => { c[a.sit]++; if (a.sit === 'concluida' && (!a.prazoISO || !a.concluida_em || a.concluida_em <= a.prazoISO)) c.noPrazo++; });
+  c.abertas = c.pendente + c.andamento + c.atrasada;
+  c.validas = c.total - c.cancelada;
+  c.pct = c.validas ? Math.round(100 * c.concluida / c.validas) : null;
+  return c;
+}
+function desenharKpis(l) {
+  const c = contar(l), hoje = SST.hojeISO(), em7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const vencendo = l.filter(a => ['pendente', 'andamento'].includes(a.sit) && a.prazoISO && a.prazoISO >= hoje && a.prazoISO <= em7).length;
+  const k = (v, r, s = '', cls = '') => `<div class="sst-card kpi ${cls}"><div class="v">${v}</div><div class="r">${r}</div>${s}</div>`;
+  $('kpis').innerHTML =
+    k(c.total, 'Ações no filtro', `<div class="s">${c.cancelada} cancelada(s)</div>`) +
+    k(c.abertas, 'Abertas', `<div class="s">${c.pendente} pendente(s) · ${c.andamento} em andamento</div>`) +
+    k(c.atrasada, SST.ic('triangle-alert', 13) + ' Atrasadas', '<div class="s">prazo vencido</div>', c.atrasada ? 'alerta-kpi' : '') +
+    k(vencendo, 'Vencem em 7 dias', '<div class="s">pendentes ou em andamento</div>') +
+    k(c.pct === null ? '—' : c.pct + '%', 'Concluídas', `<div class="medidor"><span style="width:${c.pct || 0}%"></span></div><div class="s">${c.concluida} de ${c.validas}</div>`) +
+    k(c.concluida ? Math.round(100 * c.noPrazo / c.concluida) + '%' : '—', 'Concluídas no prazo', `<div class="s">${c.noPrazo} de ${c.concluida} concluída(s)</div>`);
+}
+
+// ── Gráficos ──────────────────────────────────────────────────────
+Chart.defaults.font.family = '"Segoe UI", Arial, sans-serif';
+Chart.defaults.font.size = 12;
+Chart.defaults.color = '#52514e';
+const tooltip = { backgroundColor: '#1f2937', padding: 10, cornerRadius: 6, boxPadding: 4, usePointStyle: true };
+const legenda = { position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14 } };
+const eixo = t => ({ grid: { color: css('--grid') }, border: { display: false }, ticks: { precision: 0 }, title: t ? { display: true, text: t, color: '#6b7280', font: { size: 11 } } : undefined });
+// Atualiza o gráfico existente (sem recriar), para a mudança aparecer animada
+function grafico(id, cfg) {
+  const g = graficos[id];
+  if (g && g.config.type === cfg.type) {
+    g.data.labels = cfg.data.labels;
+    cfg.data.datasets.forEach((ds, i) => { if (g.data.datasets[i]) Object.assign(g.data.datasets[i], ds); else g.data.datasets.push(ds); });
+    g.data.datasets.length = cfg.data.datasets.length;
+    g.update();
+    return;
+  }
+  if (g) g.destroy();
+  graficos[id] = new Chart($(id), cfg);
+}
+function porStatus(grupos, nomes) {
+  return ORDEM_ST.filter(k => k !== 'cancelada').map(k => ({ label: STATUS_ACAO[k].rotulo, data: nomes.map(n => grupos[n].filter(a => a.sit === k).length),
+    backgroundColor: css('--st-' + k), borderColor: css('--surface-1'), borderWidth: 2, borderRadius: 4, borderSkipped: false, maxBarThickness: 26 }));
+}
+function barrasEmpilhadas(id, grupos, onClick) {
+  const nomes = Object.keys(grupos).sort((a, b) => grupos[b].length - grupos[a].length);
+  grafico(id, { type: 'bar',
+    data: { labels: nomes.length ? nomes : ['Sem ações'], datasets: porStatus(grupos, nomes) },
+    options: { indexAxis: 'y', maintainAspectRatio: false, onClick: (e, el) => el.length && onClick(nomes[el[0].index]),
+      onHover: (e, el) => e.native.target.style.cursor = el.length ? 'pointer' : 'default',
+      plugins: { legend: legenda, tooltip: { ...tooltip, mode: 'index', callbacks: { footer: it => `Total: ${it.reduce((s, x) => s + x.parsed.x, 0)} ação(ões)` } } },
+      scales: { x: { ...eixo('Ações'), stacked: true }, y: { stacked: true, grid: { display: false }, border: { display: false } } } } });
+}
+function desenharGraficos(l) {
+  const c = contar(l);
+  // 1) Situação (rosca)
+  const ks = ORDEM_ST.filter(k => c[k]);
+  grafico('g-sit', { type: 'doughnut',
+    data: { labels: ks.map(k => STATUS_ACAO[k].rotulo), datasets: [{ data: ks.map(k => c[k]), backgroundColor: ks.map(k => css('--st-' + k)), borderColor: css('--surface-1'), borderWidth: 2 }] },
+    options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { ...legenda, position: 'right' },
+      tooltip: { ...tooltip, callbacks: { label: x => ` ${x.label}: ${x.parsed} (${Math.round(100 * x.parsed / c.total)}%)` } } },
+      onClick: (e, el) => { if (el.length) { $('f-sit').value = ks[el[0].index]; desenhar(); } } } });
+
+  // 2) Criadas × concluídas por mês (+ abertas acumuladas)
+  const meses = [];
+  const de = $('f-de').value, ate = $('f-ate').value;
+  const todosMeses = [...new Set(l.flatMap(a => [a.criadaISO, a.concluida_em]).filter(Boolean).map(d => d.slice(0, 7)))].sort();
+  let ini = de ? de.slice(0, 7) : todosMeses[0], fim = ate ? ate.slice(0, 7) : (todosMeses[todosMeses.length - 1] || SST.hojeISO().slice(0, 7));
+  if (fim > SST.hojeISO().slice(0, 7) && !ate) fim = SST.hojeISO().slice(0, 7);
+  if (ini) for (let y = +ini.slice(0, 4), m = +ini.slice(5, 7); `${y}-${String(m).padStart(2, '0')}` <= fim && meses.length < 36; m === 12 ? (y++, m = 1) : m++) meses.push(`${y}-${String(m).padStart(2, '0')}`);
+  const criadas = meses.map(k => l.filter(a => (a.criadaISO || '').startsWith(k)).length);
+  const concl = meses.map(k => l.filter(a => (a.concluida_em || '').startsWith(k)).length);
+  const abertasFim = meses.map(k => l.filter(a => a.sit !== 'cancelada' && (a.criadaISO || '') <= k + '-31' && !(a.concluida_em && a.concluida_em <= k + '-31')).length);
+  grafico('g-mes', { type: 'bar',
+    data: { labels: meses.length ? meses.map(k => `${MESES[+k.slice(5) - 1]}/${k.slice(2, 4)}`) : ['—'], datasets: [
+      { type: 'line', label: 'Abertas acumuladas', data: abertasFim, borderColor: '#d03b3b', backgroundColor: '#d03b3b', borderWidth: 2, pointRadius: 3, tension: .25, yAxisID: 'y', order: 0 },
+      { label: 'Criadas', data: criadas, backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 22, order: 1 },
+      { label: 'Concluídas', data: concl, backgroundColor: '#0ca30c', borderRadius: 4, maxBarThickness: 22, order: 1 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: legenda, tooltip: { ...tooltip, mode: 'index', intersect: false } },
+      scales: { x: { grid: { display: false }, border: { display: false } }, y: eixo('Ações') } } });
+
+  // 3) Por técnico e 4) por unidade
+  const porTec = {}, idTec = {};
+  l.forEach(a => { (porTec[a.tecnico_nome] = porTec[a.tecnico_nome] || []).push(a); idTec[a.tecnico_nome] = a.tecnico; });
+  if (admin) barrasEmpilhadas('g-tec', porTec, n => { $('f-tecnico').value = idTec[n] || ''; desenhar(); });
+  const porUn = {}, siglaUn = {};
+  l.forEach(a => a.uns_nome.forEach((n, i) => { (porUn[n] = porUn[n] || []).push(a); siglaUn[n] = a.uns[i] || ''; }));
+  barrasEmpilhadas('g-un', porUn, n => { $('f-unidade').value = siglaUn[n] || ''; desenhar(); });
+
+  // 5) Por tipo
+  const tipos = Object.keys(TIPOS).filter(t => l.some(a => a.tipo === t));
+  grafico('g-tipo', { type: 'bar',
+    data: { labels: tipos.length ? tipos.map(t => TIPOS[t]) : ['—'], datasets: ORDEM_ST.filter(k => k !== 'cancelada').map(k => ({
+      label: STATUS_ACAO[k].rotulo, data: tipos.map(t => l.filter(a => a.tipo === t && a.sit === k).length),
+      backgroundColor: css('--st-' + k), borderColor: css('--surface-1'), borderWidth: 2, borderRadius: 4, borderSkipped: false, maxBarThickness: 60 })) },
+    options: { maintainAspectRatio: false, plugins: { legend: legenda, tooltip: { ...tooltip, mode: 'index' } },
+      onClick: (e, el) => { if (el.length) { $('f-tipo').value = tipos[el[0].index]; desenhar(); } },
+      scales: { x: { stacked: true, grid: { display: false }, border: { display: false } }, y: { ...eixo('Ações'), stacked: true } } } });
+
+  // 6) Faixas de atraso
+  const hoje = new Date(SST.hojeISO());
+  const faixas = [['1 a 15 dias', 1, 15], ['16 a 30 dias', 16, 30], ['31 a 60 dias', 31, 60], ['61 a 90 dias', 61, 90], ['Mais de 90 dias', 91, 1e9]];
+  const atr = l.filter(a => a.sit === 'atrasada' && a.prazoISO).map(a => Math.round((hoje - new Date(a.prazoISO)) / 864e5));
+  grafico('g-atraso', { type: 'bar',
+    data: { labels: faixas.map(f => f[0]), datasets: [{ label: 'Ações atrasadas', data: faixas.map(([, a, b]) => atr.filter(d => d >= a && d <= b).length),
+      backgroundColor: ['#f1a7a7', '#e67c7c', '#d03b3b', '#a82424', '#6e1414'], borderRadius: 4, maxBarThickness: 60 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip }, scales: { x: { grid: { display: false }, border: { display: false } }, y: eixo('Ações') } } });
+}
+
+// ── Tabelas ───────────────────────────────────────────────────────
+function tabelaQuem(l) {
+  const g = {};
+  l.forEach(a => { const k = norm(a.quem) || '(não informado)'; (g[k] = g[k] || { nome: a.quem ? a.quem.trim().replace(/\s+/g, ' ') : '(não informado)', l: [] }).l.push(a); });
+  const ls = Object.values(g).map(x => ({ ...x, c: contar(x.l) })).filter(x => x.c.validas)
+    .sort((a, b) => b.c.atrasada - a.c.atrasada || b.c.abertas - a.c.abertas || a.nome.localeCompare(b.nome)).slice(0, 25);
+  if (!ls.length) return '<div class="vazio-p">Nenhuma ação no filtro.</div>';
+  return `<table class="tabela"><thead><tr><th>Quem</th><th class="num-r">Abertas</th><th class="num-r">Atrasadas</th><th class="num-r">Concluídas</th><th class="num-r">% concluído</th></tr></thead><tbody>
+    ${ls.map(x => `<tr><td><b>${esc(x.nome)}</b></td><td class="num-r">${x.c.abertas}</td>
+      <td class="num-r">${x.c.atrasada ? `<b class="prazo-atr">${x.c.atrasada}</b>` : '0'}</td><td class="num-r">${x.c.concluida}</td>
+      <td class="num-r">${x.c.pct === null ? '—' : x.c.pct + '%'}</td></tr>`).join('')}</tbody></table>`;
+}
+function tabelaAcoes(l) {
+  const ordem = { atrasada: 0, andamento: 1, pendente: 2, concluida: 3, cancelada: 4 }, hoje = SST.hojeISO();
+  l = [...l].sort((a, b) => ordem[a.sit] - ordem[b.sit] || (a.prazoISO || '9999').localeCompare(b.prazoISO || '9999'));
+  $('lista-sub').textContent = `${l.length} ação(ões) no filtro. Atrasadas primeiro. O status pode ser mudado direto aqui.`;
+  if (!l.length) return '<div class="vazio-p">Nenhuma ação com estes filtros.</div>';
+  return `<table class="tabela"><thead><tr><th>Situação</th><th style="width:32%">Ação</th><th>Quem</th><th>Prazo</th><th>Origem</th>${admin ? '<th>Técnico</th>' : ''}<th>Concluída em</th></tr></thead><tbody>
+    ${l.map(a => {
+      const dias = a.sit === 'atrasada' && a.prazoISO ? Math.round((new Date(hoje) - new Date(a.prazoISO)) / 864e5) : 0;
+      const k = a.tipo + ':' + a.chave;
+      return `<tr class="${mudadas.has(k) ? 'flash' : ''}">
+        <td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span><br>
+          <select class="mudar-st" data-k="${esc(k)}" title="Mudar status">${SST.opcoesStatus(a.status)}</select></td>
+        <td>${esc(a.oque)}<span class="sub">${esc(a.origem)}</span></td>
+        <td>${esc(a.quem) || '<span class="sub">—</span>'}</td>
+        <td class="${a.sit === 'atrasada' ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}${dias ? `<span class="dias">${dias} dia(s) de atraso</span>` : ''}</td>
+        <td><a class="rel" href="${a.link}">${esc(a.numero || '')}</a><br><span class="tipo-t">${TIPOS[a.tipo]}</span><span class="sub">${esc(a.uns_nome.join(', '))}</span></td>
+        ${admin ? `<td>${esc(a.tecnico_nome)}</td>` : ''}
+        <td>${a.concluida_em ? SST.dataBR(a.concluida_em) : '—'}</td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+// ── Mudar status (relê o registro antes de gravar) ──────────────
+async function mudarStatus(sel) {
+  const a = acoes.find(x => x.tipo + ':' + x.chave === sel.dataset.k), novo = sel.value;
+  if (!a) return;
+  sel.disabled = true;
+  try {
+    if (a.tipo === 'rep') {
+      const { error } = await sb.from('acoes_replicadas').update({ status: novo }).eq('id', a.rep);
+      if (error) throw error;
+    } else if (a.tipo === 'insp') {
+      const { data, error } = await sb.from('inspecoes').select('itens').eq('id', a.insp).single();
+      if (error) throw error;
+      const it = data.itens.find(x => x.acao && x.acao.id === a.chave);
+      if (!it) throw new Error('Ação não encontrada. Recarregue a página.');
+      it.acao.status = novo; SST.ajustarConclusao(it.acao);
+      const { error: e2 } = await sb.from('inspecoes').update({ itens: data.itens }).eq('id', a.insp);
+      if (e2) throw e2;
+    } else {
+      const { data, error } = await sb.from('relatorios').select('dados').eq('id', a.rid).single();
+      if (error) throw error;
+      const d = data.dados || {};
+      const alvo = (d.acoes || []).find((x, i) => (x.id || 'i' + i) === a.chave);
+      if (!alvo) throw new Error('Ação não encontrada. O relatório pode ter sido alterado; recarregue a página.');
+      alvo.status = novo; SST.ajustarConclusao(alvo);
+      if (!alvo.id) alvo.id = SST.novoId();
+      const { error: e2 } = await sb.from('relatorios').update({ dados: d }).eq('id', a.rid);
+      if (e2) throw e2;
+    }
+    toast(`Ação marcada como "${STATUS_ACAO[novo].rotulo}".`, 'ok');
+    await atualizar(false);
+  } catch (e) { toast(traduzErro(e), 'erro', 6000); desenhar(); }
+}
+
+function exportarCSV() {
+  const l = filtradas();
+  const q = v => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+  const cab = ['Situação', 'Ação', 'Origem', 'Tipo', 'Quem', 'Prazo', 'Concluída em', 'Relatório/Inspeção', 'Unidade', 'Técnico responsável'];
+  const linhas = l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.origem, TIPOS[a.tipo], a.quem, a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo,
+    a.concluida_em ? SST.dataBR(a.concluida_em) : '', a.numero, a.uns_nome.join(', '), a.tecnico_nome].map(q).join(';'));
+  const el = document.createElement('a');
+  el.href = URL.createObjectURL(new Blob(['﻿' + [cab.map(q).join(';'), ...linhas].join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  el.download = `painel-acoes-${SST.hojeISO()}.csv`;
+  el.click();
+}
+
+function desenhar() {
+  const l = filtradas(true);
+  desenharKpis(l);
+  desenharGraficos(l);
+  $('t-quem').innerHTML = tabelaQuem(l);
+  desenharLista();
+}
+function desenharLista() {
+  $('t-acoes').innerHTML = tabelaAcoes(filtradas());
+  document.querySelectorAll('select.mudar-st').forEach(s => s.onchange = () => mudarStatus(s));
+}
+
+// ── Atualização automática (Supabase Realtime) ──────────────────
+let espera = null, ultimaFoto = {};
+function foto() { return Object.fromEntries(acoes.map(a => [a.tipo + ':' + a.chave, a.status + '|' + a.prazo])); }
+async function atualizar(avisar) {
+  const antes = foto();
+  try { await carregar(); } catch (e) { return; }
+  const depois = foto();
+  mudadas = new Set(Object.keys(depois).filter(k => antes[k] !== depois[k]));
+  desenhar();
+  marcarVivo(true);
+  if (avisar && mudadas.size) toast(`${mudadas.size} ação(ões) atualizada(s) agora.`, 'ok');
+  setTimeout(() => { mudadas.clear(); }, 2500);
+}
+function agendar() { clearTimeout(espera); espera = setTimeout(() => atualizar(true), 700); }
+function marcarVivo(on) {
+  const el = $('ao-vivo');
+  el.classList.toggle('on', on);
+  el.querySelector('span').textContent = on ? `Ao vivo · atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'Reconectando…';
+}
+function ouvir() {
+  sb.channel('painel-acoes')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'relatorios' }, agendar)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'acoes_replicadas' }, agendar)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'inspecoes' }, agendar)
+    .subscribe(st => marcarVivo(st === 'SUBSCRIBED'));
+  // Segurança: se a conexão cair, relê ao voltar para a aba e a cada 2 minutos
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(); });
+  setInterval(() => { if (!document.hidden) atualizar(true); }, 120000);
+}
+
+(async function () {
+  try { perfil = await SST.exigirLogin(); } catch (e) { return; }
+  admin = perfil.papel === 'admin';
+  await SST.barra(perfil, 'painelacoes');
+  if (!admin) {
+    $('lb-tecnico').hidden = true; $('bl-tec').hidden = true;
+    $('sub').textContent = 'As suas ações com filtros e gráficos. O painel se atualiza sozinho quando um status muda.';
+  }
+  try { unidades = await SST.unidades(); await carregar(); } catch (e) { return toast(traduzErro(e), 'erro', 6000); }
+
+  unidades.forEach(u => $('f-unidade').insertAdjacentHTML('beforeend', `<option value="${esc(u.sigla)}">${esc(u.nome)}</option>`));
+  const tecs = {}; acoes.forEach(a => tecs[a.tecnico] = a.tecnico_nome);
+  $('f-tecnico').innerHTML += Object.entries(tecs).sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
+  ['unidade', 'tecnico', 'tipo', 'sit'].forEach(k => { if (SST.param(k)) $('f-' + k).value = SST.param(k); });
+
+  ['f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-base'].forEach(id => $(id).addEventListener('change', desenhar));
+  ['f-de', 'f-ate'].forEach(id => $(id).addEventListener('change', () => { marcarPeriodo(null); desenhar(); }));
+  $('f-busca').addEventListener('input', desenharLista);
+  document.querySelectorAll('#periodos button').forEach(b => b.onclick = () => periodo(b.dataset.p));
+  $('b-limpar').onclick = () => { ['f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-de', 'f-ate', 'f-busca'].forEach(id => $(id).value = ''); $('f-base').value = 'prazo'; marcarPeriodo(''); desenhar(); };
+  $('b-csv').onclick = exportarCSV;
+  marcarPeriodo('');
+  desenhar();
+  ouvir();
+})();
+</script>
+</body>
+</html>

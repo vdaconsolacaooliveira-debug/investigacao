@@ -127,8 +127,8 @@
     // módulos ainda em construção ficam fora do menu
     const EM_BREVE = window.SST_EM_BREVE || [];
     const secoes = [
-      { t: '', itens: [admin ? ['painel', 'painel.html', 'layout-dashboard', 'Início'] : ['inicio', 'index.html', 'house', 'Início'],
-                       ...(admin ? [] : [['painel', 'painel.html', 'layout-dashboard', 'Painel']])] },
+      { t: '', itens: [...(admin ? [] : [['inicio', 'index.html', 'house', 'Início']]),
+                       ['painel', 'painel.html', 'layout-dashboard', 'Dashboard'], ['painelacoes', 'acoes-painel.html', 'chart-column', 'Painel de Ações']] },
       { t: 'Investigações', itens: [['lista', 'relatorios.html', 'folder-open', 'Relatórios'], ['niat', 'niat.html', 'file-plus-2', 'Nova NIAT'],
                                     ['5pq', 'cincoporques.html', 'list-tree', 'Novo 5 Porquês'], ['geral', 'relatorio-geral.html', 'file-text', 'Relatório geral']] },
       { t: 'Prevenção', mod: 1, itens: [['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções'], ['planoinsp', 'inspecoes.html#plano', 'list-checks', 'Plano de ação'],
