@@ -90,14 +90,15 @@
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <span class="ao-vivo" id="ao-vivo" title="Atualização automática"><i></i><span>Conectando…</span></span>
       <button class="btn" id="b-csv" type="button"><i data-ic="file-spreadsheet"></i><span>Exportar CSV</span></button>
+      <button class="btn primario" id="b-pdf" type="button"><i data-ic="file-down"></i><span>Relatório A4 (PDF)</span></button>
     </div>
   </div>
 
   <div class="sst-card filtros pa-f">
     <label>Unidade<select id="f-unidade"><option value="">Todas</option></select></label>
     <label id="lb-tecnico">Técnico responsável<select id="f-tecnico"><option value="">Todos</option></select></label>
-    <label>Tipo de ação<select id="f-tipo">
-      <option value="">Todos os tipos</option><option value="niat">Plano de ação da NIAT</option>
+    <label>Origem da ação<select id="f-tipo">
+      <option value="">Todas as origens</option><option value="niat">Definida na NIAT</option><option value="5pq">Definida no 5 Porquês</option>
       <option value="rep">Replicada para outra unidade</option><option value="insp">Inspeção de NR</option></select></label>
     <label>Situação<select id="f-sit">
       <option value="">Todas</option><option value="abertas">Abertas (pendente, em andamento, atrasada)</option>
@@ -153,8 +154,8 @@
 
   <div class="grade">
     <section class="sst-card graf">
-      <h3>Ações por tipo</h3>
-      <p class="sub">De onde vem cada ação.</p>
+      <h3>Ações por origem</h3>
+      <p class="sub">Onde cada ação foi definida: NIAT, análise 5 Porquês, replicação ou inspeção. Clique para filtrar.</p>
       <div class="area"><canvas id="g-tipo" role="img" aria-label="Ações por tipo"></canvas></div>
     </section>
     <section class="sst-card graf">
@@ -176,6 +177,8 @@
 
 <script src="js/vendor/supabase.js"></script>
 <script src="js/vendor/chart.umd.min.js"></script>
+<script src="js/vendor/jspdf.umd.min.js"></script>
+<script src="js/vendor/jspdf.plugin.autotable.min.js"></script>
 <script src="js/icones.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
@@ -185,17 +188,58 @@ const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(n).trim();
 const ORDEM_ST = ['concluida', 'andamento', 'pendente', 'atrasada', 'cancelada'];
 const ABERTAS = ['pendente', 'andamento', 'atrasada'];
-const TIPOS = { niat: 'Plano de ação da NIAT', rep: 'Replicada', insp: 'Inspeção de NR' };
-const COR_TIPO = { niat: '#2a78d6', rep: '#6B3FA0', insp: '#0f8a8a' };
+const TIPOS = { niat: 'Definida na NIAT', '5pq': 'Definida no 5 Porquês', rep: 'Replicada', insp: 'Inspeção de NR' };
+const COR_TIPO = { niat: '#2a78d6', '5pq': '#E07B00', rep: '#6B3FA0', insp: '#0f8a8a' };
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
+let RELS = {};
 let perfil, admin, acoes = [], unidades = [], graficos = {}, mudadas = new Set();
+
+// ── Ações do 5 Porquês: separa listas numeradas e casa com o plano da NIAT ──
+const LIXO = /^(item (cadeia|linha)\s*\d+|-+)$/i;
+function numerados(t) {
+  const txt = String(t || '').trim();
+  if (!txt) return [];
+  const partes = txt.split(/(?:^|\n|\s{3,})\s*(?=\d+\s*[.)\-;]\s*\S)/).map(x => x.replace(/^\s*\d+\s*[.)\-;]\s*/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return partes.length ? partes : [txt.replace(/\s+/g, ' ')];
+}
+function causaDa(cadeia, linha) {
+  // causa mais profunda da linha (último porquê preenchido); se vazia, a da linha anterior da mesma cadeia
+  const ult = l => [...(l.pq || [])].reverse().find(x => (x || '').trim());
+  for (let i = linha; i >= 0; i--) { const c = ult(cadeia[i]); if (c) return c.trim(); }
+  return '';
+}
+function itensDo5pq(c) {
+  const out = [];
+  ((c.dados || {}).cadeias || []).forEach((cad, ci) => cad.forEach((l, li) => {
+    const acs = numerados(l.acao).filter(x => !LIXO.test(x));
+    if (!acs.length) return;
+    const rs = numerados(l.resp), ps = numerados(l.prazo);
+    acs.forEach((t, k) => out.push({ c, texto: t, resp: (rs.length === acs.length ? rs[k] : (l.resp || '')).replace(/\s+/g, ' ').trim(),
+      prazo: (ps.length === acs.length ? ps[k] : (acs.length === 1 ? l.prazo : '')) || '', status: l.status || 'pendente', concluida_em: l.concluida_em || null,
+      criado: (l.criado_em || '').slice(0, 10), causa: causaDa(cad, li), linhaId: l.id || `c${ci}_${li}`, chave: (l.id || `c${ci}_${li}`) + (acs.length > 1 ? ':' + k : '') }));
+  }));
+  return out;
+}
+const raiz = w => w.slice(0, 5);
+const fichas = t => new Set(norm(t).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 4).map(raiz));
+function parecido(a, b) {
+  const A = fichas(a), B = fichas(b);
+  if (!A.size || !B.size) return 0;
+  let n = 0; A.forEach(x => B.has(x) && n++);
+  return n / Math.min(A.size, B.size);
+}
+function melhorPar(texto, itens) {
+  let melhor = null, nota = 0;
+  itens.forEach(x => { const p = parecido(texto, x.texto); if (p > nota) { nota = p; melhor = x; } });
+  return nota >= 0.6 ? melhor : null;
+}
 
 // ── Carga dos dados (as três origens de ação) ───────────────────
 async function carregar() {
   const [r1, r2, r3, r4, tecs, pfs] = await Promise.all([
-    sb.from('relatorios').select('id,tipo,numero,unidade,responsavel,classificacao,data_ocorrencia,dados').eq('tipo', 'niat'),
+    sb.from('relatorios').select('id,tipo,numero,unidade,responsavel,classificacao,data_ocorrencia,niat_id,dados'),
     sb.from('lista_relatorios').select('id,responsavel_nome'),
     sb.from('acoes_replicadas').select('*'),
     sb.from('inspecoes').select('id,numero,unidade,nr,titulo,data,responsavel,itens'),
@@ -210,18 +254,37 @@ async function carregar() {
   tecs.forEach(t => { if (t.perfil_id && !nomePerfil[t.perfil_id]) nomePerfil[t.perfil_id] = t.nome; });
 
   const lista = [];
-  // 1) Plano de ação das NIATs
-  (r1.data || []).forEach(r => {
+  // 1) Plano de ação das NIATs + ações definidas nas análises 5 Porquês
+  const rels = r1.data || [];
+  RELS = Object.fromEntries(rels.map(r => [r.id, r]));
+  const cincos = rels.filter(r => r.tipo === '5pq');
+  rels.filter(r => r.tipo === 'niat').forEach(r => {
     if (!admin && r.responsavel !== perfil.id) return;
+    const filhos = cincos.filter(c => c.niat_id === r.id);
+    const itens5 = filhos.flatMap(itensDo5pq);
+    const base = { rid: r.id, numero: r.numero, link: 'niat.html?id=' + r.id, tecnico: r.responsavel, tecnico_nome: nomeRel[r.id] || nomePerfil[r.responsavel] || '—',
+      uns: [r.unidade], ocorrISO: r.data_ocorrencia, niat: r, filhos };
     ((r.dados || {}).acoes || []).forEach((a, i) => {
       if (!(a.oque || '').trim()) return;
-      lista.push({ tipo: 'niat', chave: a.id || 'i' + i, rid: r.id, numero: r.numero, link: 'niat.html?id=' + r.id,
-        tecnico: r.responsavel, tecnico_nome: nomeRel[r.id] || nomePerfil[r.responsavel] || '—',
-        uns: [r.unidade], oque: a.oque, quem: a.quem || '', prazo: a.quando || '', status: a.status || 'pendente',
-        concluida_em: a.concluida_em || null, criadaISO: (a.criado_em || '').slice(0, 10) || r.data_ocorrencia, ocorrISO: r.data_ocorrencia,
-        origem: 'Plano de ação' });
+      const m = melhorPar(a.oque, itens5);
+      if (m) m.usado = true;
+      lista.push({ ...base, tipo: m ? '5pq' : 'niat', chave: a.id || 'i' + i, oque: a.oque, quem: a.quem || '', prazo: a.quando || '',
+        status: a.status || 'pendente', concluida_em: a.concluida_em || null, criadaISO: (a.criado_em || '').slice(0, 10) || r.data_ocorrencia,
+        p5: m ? { numero: m.c.numero, id: m.c.id, causa: m.causa } : null, noPlano: true,
+        origem: m ? `Definida na análise ${m.c.numero} e lançada no plano da ${r.numero}` : `Plano de ação da ${r.numero}` });
     });
+    // Ações que estão só no 5 Porquês (não foram passadas para o plano da NIAT)
+    itens5.filter(x => !x.usado).forEach(x => lista.push({ ...base, tipo: '5pq', chave: x.chave, c5: x.c.id, linha: x.linhaId,
+      numero: x.c.numero, link: 'cincoporques.html?id=' + x.c.id, oque: x.texto, quem: x.resp, prazo: x.prazo, status: x.status,
+      concluida_em: x.concluida_em, criadaISO: x.criado || r.data_ocorrencia, p5: { numero: x.c.numero, id: x.c.id, causa: x.causa }, noPlano: false,
+      origem: `Definida na análise ${x.c.numero} (ainda não está no plano da ${r.numero})` }));
   });
+  // 5 Porquês sem NIAT ligada
+  cincos.filter(c => !c.niat_id && (admin || c.responsavel === perfil.id)).forEach(c => itensDo5pq(c).forEach(x => lista.push({
+    tipo: '5pq', chave: x.chave, c5: c.id, linha: x.linhaId, rid: c.id, numero: c.numero, link: 'cincoporques.html?id=' + c.id,
+    tecnico: c.responsavel, tecnico_nome: nomeRel[c.id] || nomePerfil[c.responsavel] || '—', uns: [c.unidade], ocorrISO: c.data_ocorrencia,
+    oque: x.texto, quem: x.resp, prazo: x.prazo, status: x.status, concluida_em: x.concluida_em, criadaISO: x.criado || c.data_ocorrencia,
+    p5: { numero: c.numero, id: c.id, causa: x.causa }, noPlano: false, origem: `Definida na análise ${c.numero} (sem NIAT ligada)` })));
   // 2) Ações replicadas para técnicos de outras unidades
   (r3.data || []).forEach(x => {
     const t = tecPorId[x.tecnico_id] || {};
@@ -296,7 +359,7 @@ function filtradas(semBusca) {
   return acoes.filter(a => (!pq || a.pessoas.some(p => p.k === pq)) && (!u || a.uns.includes(u)) && (!t || a.tecnico === t) && (!tp || a.tipo === tp) &&
     (s === 'abertas' ? ABERTAS.includes(a.sit) : !s || a.sit === s) &&
     ((!de && !ate) || ((d => d && (!de || d >= de) && (!ate || d <= ate))(dataBase(a)))) &&
-    termos.every(x => norm([a.oque, a.quem, a.numero, a.tecnico_nome, a.uns_nome.join(' '), a.origem].join(' ')).includes(x)));
+    termos.every(x => norm([a.oque, a.quem, a.numero, a.p5 ? a.p5.numero : '', a.niat ? a.niat.numero : '', a.tecnico_nome, a.uns_nome.join(' '), a.origem].join(' ')).includes(x)));
 }
 function periodo(p) {
   const hoje = SST.hojeISO(), d = new Date(), iso = x => x.toISOString().slice(0, 10);
@@ -453,11 +516,11 @@ function linhaAcao(a) {
   const d = diasAtraso(a);
   return `<tr><td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span></td>
     <td>${esc(a.oque)}</td><td class="${d ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}${d ? `<span class="dias">${d} dia(s) de atraso</span>` : ''}</td>
-    <td><a class="rel" href="${a.link}">${esc(a.numero || '')}</a><span class="sub">${esc(a.uns_nome.join(', '))}</span></td><td>${esc(a.tecnico_nome)}</td></tr>`;
+    <td>${origemHTML(a)}</td><td>${esc(a.tecnico_nome)}</td></tr>`;
 }
 function mensagem(x) {
   const ordem = l => [...l].sort((a, b) => (a.prazoISO || '9999').localeCompare(b.prazoISO || '9999'));
-  const item = a => `• ${a.oque.trim()} (${a.numero}${a.uns_nome[0] ? ' · ' + a.uns_nome[0] : ''}) — prazo ${a.prazoISO ? SST.dataBR(a.prazoISO) : (a.prazo || 'não definido')}${diasAtraso(a) ? `, ${diasAtraso(a)} dia(s) de atraso` : ''}`;
+  const item = a => `• ${a.oque.trim()} (${a.p5 ? a.p5.numero + ' / ' : ''}${a.niat ? a.niat.numero : a.numero}${a.uns_nome[0] ? ' · ' + a.uns_nome[0] : ''}) — prazo ${a.prazoISO ? SST.dataBR(a.prazoISO) : (a.prazo || 'não definido')}${diasAtraso(a) ? `, ${diasAtraso(a)} dia(s) de atraso` : ''}`;
   const atr = ordem(x.l.filter(a => a.sit === 'atrasada')), vence = ordem(x.l.filter(em7)), outras = ordem(x.l.filter(a => ['pendente', 'andamento'].includes(a.sit) && !em7(a)));
   const pri = x.nome.split(' ')[0];
   let t = `Olá, ${pri}! Tudo bem?\nSegue a situação das ações de segurança do trabalho que estão com você:\n`;
@@ -513,6 +576,16 @@ function opcoesQuem() {
   $('f-quem').innerHTML = '<option value="">Todas as pessoas</option>' + [...m].sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('');
   $('f-quem').value = atual;
 }
+function origemHTML(a) {
+  const niat = a.niat ? `<a class="rel" href="niat.html?id=${a.niat.id}">${esc(a.niat.numero)}</a>` : '';
+  const p5 = a.p5 ? `<a class="rel" href="cincoporques.html?id=${a.p5.id}">${esc(a.p5.numero)}</a>` : '';
+  let h = '';
+  if (a.tipo === 'rep') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">Replicada</span>`;
+  else if (a.tipo === 'insp') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">Inspeção de NR</span>`;
+  else if (a.p5) h = `${p5}<br><span class="tipo-t" style="background:#fdeedb;color:#8a4b00">5 Porquês</span>${niat ? `<span class="sub">${a.noPlano ? 'no plano da' : 'NIAT:'} ${niat}${a.noPlano ? '' : ' · <b style="color:#b42318">fora do plano</b>'}</span>` : ''}`;
+  else h = `${niat}<br><span class="tipo-t">NIAT</span>${a.filhos && a.filhos.length ? `<span class="sub">5 Porquês: ${a.filhos.map(c => `<a class="rel" href="cincoporques.html?id=${c.id}">${esc(c.numero)}</a>`).join(', ')}</span>` : ''}`;
+  return h + `<span class="sub">${esc(a.uns_nome.join(', '))}</span>`;
+}
 function tabelaAcoes(l) {
   const ordem = { atrasada: 0, andamento: 1, pendente: 2, concluida: 3, cancelada: 4 }, hoje = SST.hojeISO();
   l = [...l].sort((a, b) => ordem[a.sit] - ordem[b.sit] || (a.prazoISO || '9999').localeCompare(b.prazoISO || '9999'));
@@ -525,10 +598,10 @@ function tabelaAcoes(l) {
       return `<tr class="${mudadas.has(k) ? 'flash' : ''}">
         <td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span><br>
           <select class="mudar-st" data-k="${esc(k)}" title="Mudar status">${SST.opcoesStatus(a.status)}</select></td>
-        <td>${esc(a.oque)}<span class="sub">${esc(a.origem)}</span></td>
+        <td>${esc(a.oque)}${a.p5 && a.p5.causa ? `<span class="sub">Causa (5 Porquês): ${esc(a.p5.causa.slice(0, 140))}${a.p5.causa.length > 140 ? '…' : ''}</span>` : ''}</td>
         <td>${a.pessoas.map(p => esc(p.nome)).join(' / ')}</td>
         <td class="${a.sit === 'atrasada' ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}${dias ? `<span class="dias">${dias} dia(s) de atraso</span>` : ''}</td>
-        <td><a class="rel" href="${a.link}">${esc(a.numero || '')}</a><br><span class="tipo-t">${TIPOS[a.tipo]}</span><span class="sub">${esc(a.uns_nome.join(', '))}</span></td>
+        <td>${origemHTML(a)}</td>
         ${admin ? `<td>${esc(a.tecnico_nome)}</td>` : ''}
         <td>${a.concluida_em ? SST.dataBR(a.concluida_em) : '—'}</td></tr>`;
     }).join('')}</tbody></table>`;
@@ -543,6 +616,17 @@ async function mudarStatus(sel) {
     if (a.tipo === 'rep') {
       const { error } = await sb.from('acoes_replicadas').update({ status: novo }).eq('id', a.rep);
       if (error) throw error;
+    } else if (a.c5) {
+      const { data, error } = await sb.from('relatorios').select('dados').eq('id', a.c5).single();
+      if (error) throw error;
+      const d = data.dados || {};
+      let alvo = null;
+      (d.cadeias || []).forEach((c, ci) => c.forEach((l, li) => { if ((l.id || `c${ci}_${li}`) === a.linha) alvo = l; }));
+      if (!alvo) throw new Error('Ação não encontrada no 5 Porquês. Recarregue a página.');
+      alvo.status = novo; SST.ajustarConclusao(alvo);
+      if (!alvo.id) alvo.id = SST.novoId();
+      const { error: e2 } = await sb.from('relatorios').update({ dados: d }).eq('id', a.c5);
+      if (e2) throw e2;
     } else if (a.tipo === 'insp') {
       const { data, error } = await sb.from('inspecoes').select('itens').eq('id', a.insp).single();
       if (error) throw error;
@@ -570,13 +654,158 @@ async function mudarStatus(sel) {
 function exportarCSV() {
   const l = filtradas();
   const q = v => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
-  const cab = ['Situação', 'Ação', 'Origem', 'Tipo', 'Quem', 'Prazo', 'Concluída em', 'Relatório/Inspeção', 'Unidade', 'Técnico responsável'];
-  const linhas = l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.origem, TIPOS[a.tipo], a.pessoas.map(p => p.nome).join(' / '), a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo,
+  const cab = ['Situação', 'Ação', 'Origem', 'Tipo', 'NIAT', '5 Porquês', 'Causa (5 Porquês)', 'Quem', 'Prazo', 'Concluída em', 'Relatório/Inspeção', 'Unidade', 'Técnico responsável'];
+  const linhas = l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.origem, TIPOS[a.tipo], a.niat ? a.niat.numero : '', a.p5 ? a.p5.numero : '', a.p5 ? a.p5.causa : '', a.pessoas.map(p => p.nome).join(' / '), a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo,
     a.concluida_em ? SST.dataBR(a.concluida_em) : '', a.numero, a.uns_nome.join(', '), a.tecnico_nome].map(q).join(';'));
   const el = document.createElement('a');
   el.href = URL.createObjectURL(new Blob(['﻿' + [cab.map(q).join(';'), ...linhas].join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   el.download = `painel-acoes-${SST.hojeISO()}.csv`;
   el.click();
+}
+
+// ── Relatório A4 (PDF montado como documento) ─────────────────────
+const CLS_TXT = { grave: 'Acidente grave', leve: 'Acidente leve', incidente_alto: 'Incidente de alto potencial', incidente_baixo: 'Incidente de baixo potencial', incidente: 'Incidente' };
+const limpaPDF = t => String(t ?? '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[•·]/g, '-').replace(/…/g, '...').replace(/[^\x00-\xFF]/g, '').replace(/\s+/g, ' ').trim();
+function textoFiltrosPDF() {
+  const p = [];
+  [['f-quem', 'Pessoa'], ['f-unidade', 'Unidade'], ['f-tecnico', 'Técnico'], ['f-tipo', 'Origem'], ['f-sit', 'Situação']].forEach(([id, r]) => { const el = $(id); if (el.value) p.push(`${r}: ${el.selectedOptions[0].text}`); });
+  if ($('f-de').value || $('f-ate').value) p.push(`${$('f-base').selectedOptions[0].text}: ${$('f-de').value ? SST.dataBR($('f-de').value) : 'início'} a ${$('f-ate').value ? SST.dataBR($('f-ate').value) : 'hoje'}`);
+  if ($('f-busca').value) p.push(`Pesquisa: "${$('f-busca').value}"`);
+  return p.length ? p.join('  |  ') : 'Todas as ações (sem filtros)';
+}
+function imagemDataURL(src) {
+  return new Promise(res => { const i = new Image(); i.onload = () => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); try { res({ url: c.toDataURL('image/png'), w: i.naturalWidth, h: i.naturalHeight }); } catch (e) { res(null); } }; i.onerror = () => res(null); i.src = src; });
+}
+async function gerarPDF() {
+  const l = filtradas();
+  if (!l.length) return toast('Nenhuma ação no filtro atual.', 'erro');
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const W = 210, M = 14, AZUL = [22, 58, 99], CINZA = [100, 106, 115];
+  const RGB = { concluida: [12, 163, 12], andamento: [42, 120, 214], pendente: [237, 161, 0], atrasada: [208, 59, 59], cancelada: [154, 165, 177] };
+  const logo = await imagemDataURL('img/logo-db.png');
+  const agora = SST.dataHoraBR(new Date().toISOString());
+  const T = limpaPDF;
+
+  // Cabeçalho da primeira página
+  if (logo) doc.addImage(logo.url, 'PNG', M, 10, 14 * logo.w / logo.h, 14);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...AZUL);
+  doc.text('Relatório de Acompanhamento das Ações', W - M, 15, { align: 'right' });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...CINZA);
+  doc.text(T('Segurança do Trabalho - DB Agronegócios'), W - M, 20.5, { align: 'right' });
+  doc.setDrawColor(...AZUL); doc.setLineWidth(0.8); doc.line(M, 27, W - M, 27);
+  doc.setFontSize(8.5); doc.setTextColor(60);
+  doc.text(T(`Emitido em ${agora} por ${perfil.nome}`), M, 32);
+  const filtrosLinhas = doc.splitTextToSize(T('Filtros: ' + textoFiltrosPDF()), W - 2 * M);
+  doc.text(filtrosLinhas, M, 36.5);
+  let y = 36.5 + filtrosLinhas.length * 4 + 3;
+
+  // Resumo em caixas
+  const c = contar(l), hoje = SST.hojeISO();
+  const vencendo = l.filter(em7).length;
+  const caixas = [[c.total, 'Ações'], [c.abertas, 'Abertas'], [c.atrasada, 'Atrasadas'], [vencendo, 'Vencem em 7 dias'],
+    [c.pct === null ? '-' : c.pct + '%', 'Concluídas'], [c.concluida ? Math.round(100 * c.noPrazo / c.concluida) + '%' : '-', 'Concluídas no prazo']];
+  const bw = (W - 2 * M - 5 * 3) / 6;
+  caixas.forEach(([v, r], i) => {
+    const x = M + i * (bw + 3);
+    doc.setDrawColor(215, 220, 226); doc.setLineWidth(0.3); doc.setFillColor(i === 2 && c.atrasada ? 253 : 247, i === 2 && c.atrasada ? 236 : 249, i === 2 && c.atrasada ? 236 : 251);
+    doc.roundedRect(x, y, bw, 16, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...(i === 2 && c.atrasada ? RGB.atrasada : [26, 26, 26]));
+    doc.text(String(v), x + bw / 2, y + 7.5, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA);
+    doc.text(T(r), x + bw / 2, y + 12.5, { align: 'center' });
+  });
+  y += 22;
+
+  // Origem das ações (linha de texto)
+  const porOrig = Object.keys(TIPOS).map(k => [k, l.filter(a => a.tipo === k).length]).filter(x => x[1]);
+  doc.setFontSize(8.5); doc.setTextColor(60);
+  doc.text(T('Origem das ações: ' + porOrig.map(([k, n]) => `${TIPOS[k]}: ${n}`).join('  |  ')), M, y); y += 6;
+
+  const titulo = (t, sub) => {
+    if (y > 260) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(...AZUL); doc.text(T(t), M, y);
+    if (sub) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA); doc.text(T(sub), M, y + 4.2); y += 4.2; }
+    y += 3;
+  };
+  const estilo = { font: 'helvetica', fontSize: 8, cellPadding: 1.6, lineColor: [225, 229, 234], lineWidth: 0.2, textColor: [30, 30, 30], overflow: 'linebreak', valign: 'top' };
+  const cabec = { fillColor: AZUL, textColor: 255, fontStyle: 'bold', fontSize: 7.8 };
+  const sitTxt = a => STATUS_ACAO[a.sit].rotulo + (diasAtraso(a) ? `\n${diasAtraso(a)} dias` : '');
+  const prazoTxt = a => a.prazoISO ? SST.dataBR(a.prazoISO) : (a.prazo || '-');
+  const corSit = (data, l2) => { if (data.section === 'body' && data.column.dataKey === 'sit') { const a = l2[data.row.index]; data.cell.styles.textColor = RGB[a.sit]; data.cell.styles.fontStyle = 'bold'; } };
+
+  // 1) Quem cobrar
+  const gs = grupoPessoas(l).filter(x => x.c.abertas || x.k === '-');
+  titulo('1. Quem cobrar', 'Pessoas com ações em aberto, da mais devedora para a mais em dia.');
+  doc.autoTable({ startY: y, margin: { left: M, right: M }, styles: estilo, headStyles: cabec,
+    columns: [{ header: 'Pessoa (quem faz)', dataKey: 'n' }, { header: 'Situação', dataKey: 's' }, { header: 'Atrasadas', dataKey: 'a' }, { header: 'Maior atraso', dataKey: 'm' },
+      { header: 'Vencem em 7 dias', dataKey: 'v' }, { header: 'Abertas', dataKey: 'b' }, { header: 'Técnico que acompanha', dataKey: 't' }],
+    body: gs.map(x => ({ n: T(x.nome), s: x.k === '-' ? 'Definir responsável' : x.c.atrasada ? 'Cobrar já' : x.vence ? 'Lembrar esta semana' : 'Em dia',
+      a: x.c.atrasada, m: x.maior ? x.maior + ' dias' : '-', v: x.vence, b: x.c.abertas, t: T(x.tecs.join(', ')) })),
+    columnStyles: { a: { halign: 'right', cellWidth: 17 }, m: { halign: 'right', cellWidth: 20 }, v: { halign: 'right', cellWidth: 20 }, b: { halign: 'right', cellWidth: 15 }, s: { cellWidth: 30 } },
+    didParseCell: d => { if (d.section === 'body' && d.column.dataKey === 's') { d.cell.styles.fontStyle = 'bold'; d.cell.styles.textColor = { 'Cobrar já': RGB.atrasada, 'Lembrar esta semana': [160, 105, 0], 'Definir responsável': [67, 80, 107] }[d.cell.raw] || RGB.concluida; } }
+  });
+  y = doc.lastAutoTable.finalY + 9;
+
+  // 2) Ações agrupadas pelo relatório de origem
+  titulo('2. Ações por relatório de origem', 'Cada bloco mostra de qual NIAT, análise 5 Porquês ou inspeção a ação veio. Blocos com atraso primeiro.');
+  const grupos = {};
+  l.forEach(a => { const k = a.niat ? a.niat.id : a.tipo === 'insp' ? 'i:' + a.rid : a.tipo === 'rep' ? a.rid : a.rid; (grupos[k] = grupos[k] || []).push(a); });
+  const ordemSit = { atrasada: 0, andamento: 1, pendente: 2, concluida: 3, cancelada: 4 };
+  const blocos = Object.values(grupos).map(g => ({ g: g.sort((a, b) => ordemSit[a.sit] - ordemSit[b.sit] || (a.prazoISO || '9999').localeCompare(b.prazoISO || '9999')), c: contar(g) }))
+    .sort((a, b) => b.c.atrasada - a.c.atrasada || b.c.abertas - a.c.abertas || String(a.g[0].numero).localeCompare(String(b.g[0].numero)));
+  blocos.forEach(({ g, c: cb }) => {
+    const a0 = g[0], r = a0.niat;
+    let cab, info = [];
+    if (r) {
+      const cp = (r.dados || {}).campos || {};
+      cab = `${r.numero}  -  ${a0.uns_nome.join(', ')}`;
+      info.push(`${CLS_TXT[r.classificacao] || 'Sem classificação'}  |  Ocorrência: ${r.data_ocorrencia ? SST.dataBR(r.data_ocorrencia) : '-'}  |  Técnico: ${a0.tecnico_nome}`);
+      if (cp.w_oque) info.push('O que aconteceu: ' + cp.w_oque);
+      const filhos = a0.filhos || [];
+      if (filhos.length) filhos.forEach(f => { const cz = g.find(x => x.p5 && x.p5.numero === f.numero); info.push(`Análise 5 Porquês: ${f.numero}${cz && cz.p5.causa ? ' - causa raiz: ' + cz.p5.causa : ''}`); });
+      else info.push('Análise 5 Porquês: não realizada');
+    } else if (a0.tipo === 'insp') {
+      cab = `${a0.numero}  -  Inspeção ${a0.origem.split(' - ')[0] || ''}  -  ${a0.uns_nome.join(', ')}`;
+      info.push(`Data da inspeção: ${a0.ocorrISO ? SST.dataBR(a0.ocorrISO) : '-'}  |  Técnico: ${a0.tecnico_nome}`);
+    } else if (a0.tipo === 'rep') {
+      cab = `Replicadas da ${a0.numero}`;
+      info.push('Ações replicadas para técnicos de outras unidades.');
+    } else {
+      cab = `${a0.numero}  -  ${a0.uns_nome.join(', ')}`;
+      info.push('Análise 5 Porquês sem NIAT ligada.');
+    }
+    info.push(`${cb.total} ação(ões): ${cb.abertas} aberta(s), ${cb.atrasada} atrasada(s), ${cb.concluida} concluída(s)`);
+    const linhasInfo = info.flatMap(t => doc.splitTextToSize(T(t), W - 2 * M - 4));
+    const alt = 6 + linhasInfo.length * 3.6 + 2;
+    if (y + alt + 16 > 282) { doc.addPage(); y = 20; }
+    doc.setFillColor(238, 242, 247); doc.rect(M, y, W - 2 * M, alt, 'F');
+    doc.setFillColor(...(cb.atrasada ? RGB.atrasada : cb.abertas ? AZUL : RGB.concluida)); doc.rect(M, y, 1.2, alt, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...AZUL); doc.text(T(cab), M + 3.5, y + 4.6);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.8); doc.setTextColor(55);
+    doc.text(linhasInfo, M + 3.5, y + 8.6);
+    y += alt;
+    doc.autoTable({ startY: y, margin: { left: M, right: M }, styles: estilo, headStyles: { ...cabec, fillColor: [90, 104, 125] },
+      columns: [{ header: 'Situação', dataKey: 'sit' }, { header: 'O que será feito', dataKey: 'o' }, { header: 'Definida em', dataKey: 'd' },
+        { header: 'Quem', dataKey: 'q' }, { header: 'Prazo', dataKey: 'p' }, { header: 'Concluída', dataKey: 'c' }],
+      body: g.map(a => ({ sit: sitTxt(a), o: T(a.oque), d: T(a.tipo === 'insp' ? 'Inspeção - NC: ' + (a.origem.split(' - ').slice(1).join(' - ') || '') : a.tipo === 'rep' ? `Replicada (${a.uns_nome.join(', ')})` : a.p5 ? a.p5.numero + (a.noPlano ? '' : ' (fora do plano da NIAT)') : 'NIAT (plano de ação)'),
+        q: T(a.pessoas.map(p => p.nome).join(' / ')), p: T(prazoTxt(a)), c: a.concluida_em ? SST.dataBR(a.concluida_em) : '-' })),
+      columnStyles: { sit: { cellWidth: 20 }, o: { cellWidth: 'auto' }, d: { cellWidth: 33 }, q: { cellWidth: 27 }, p: { cellWidth: 18 }, c: { cellWidth: 17 } },
+      didParseCell: d => corSit(d, g) });
+    y = doc.lastAutoTable.finalY + 6;
+  });
+
+  // Rodapé em todas as páginas
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    doc.setDrawColor(210); doc.setLineWidth(0.2); doc.line(M, 287, W - M, 287);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA);
+    doc.text(T(`Sistema SST - DB Agronegócios  |  Emitido em ${agora}`), M, 291);
+    doc.text(`Página ${i} de ${n}`, W - M, 291, { align: 'right' });
+  }
+  doc.save(`relatorio-acoes-${SST.hojeISO()}.pdf`);
+  toast('Relatório gerado.', 'ok');
 }
 
 function desenhar() {
@@ -644,6 +873,7 @@ function ouvir() {
   document.querySelectorAll('#periodos button').forEach(b => b.onclick = () => periodo(b.dataset.p));
   $('b-limpar').onclick = () => { ['f-quem', 'f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-de', 'f-ate', 'f-busca'].forEach(id => $(id).value = ''); $('f-base').value = 'prazo'; marcarPeriodo(''); desenhar(); };
   $('b-csv').onclick = exportarCSV;
+  $('b-pdf').onclick = gerarPDF;
   marcarPeriodo('');
   desenhar();
   ouvir();
