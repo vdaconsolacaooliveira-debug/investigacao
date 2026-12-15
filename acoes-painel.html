@@ -58,6 +58,22 @@
   .vazio-p { padding: 26px; text-align: center; color: var(--cinza); font-size: 13px; }
   .acoes-f { display: flex; gap: 8px; flex-wrap: wrap; }
   .acoes-f input { font: inherit; font-size: 12px; padding: 6px 8px; border: 1px solid #cfd5dd; border-radius: 6px; min-width: 220px; }
+  .cobr { margin-bottom: 16px; }
+  .cobr table.tabela tbody tr.pess { cursor: pointer; }
+  .cobr table.tabela tbody tr.pess:hover td { background: #f6f8fb; }
+  .cobr tr.pess td:first-child b { font-size: 14px; }
+  .selo { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+  .selo.ja { background: #fde8e8; color: #b42318; } .selo.at { background: #fff4d6; color: #8a5a00; } .selo.ok { background: #e6f6e6; color: #0b6b0b; } .selo.sem { background: #eef2f7; color: #43506b; }
+  .seta { display: inline-block; transition: transform .15s; color: var(--cinza); margin-right: 4px; }
+  tr.aberto .seta { transform: rotate(90deg); }
+  tr.det > td { background: #fafbfc; padding: 0 !important; }
+  .det-in { padding: 12px 16px 16px 34px; }
+  .det-in table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .det-in th { text-align: left; font-size: 10.5px; color: var(--cinza); text-transform: uppercase; padding: 4px 8px; border-bottom: 1px solid #e4e7ec; }
+  .det-in td { padding: 6px 8px; border-bottom: 1px solid #eef0f3; vertical-align: top; }
+  .det-bot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .barra-mini { display: inline-flex; height: 8px; width: 90px; border-radius: 4px; overflow: hidden; background: var(--grid); vertical-align: middle; margin-right: 6px; }
+  .barra-mini span { height: 100%; }
   tr.flash td { animation: flash 2.2s ease-out; }
   @keyframes flash { from { background: #fff6c8; } to { background: transparent; } }
 </style>
@@ -101,6 +117,14 @@
 
   <div class="kpis" id="kpis"></div>
 
+  <section class="sst-card bloco cobr">
+    <div class="cab">
+      <div><h3>Quem cobrar</h3><p class="sub" style="margin:0">Cada pessoa que tem ação para fazer, da mais devedora para a mais em dia. Clique na pessoa para ver o que ela deve e gerar a mensagem de cobrança.</p></div>
+      <div class="acoes-f"><select id="f-quem" style="font:inherit;font-size:12px;padding:6px 8px;border:1px solid #cfd5dd;border-radius:6px"><option value="">Todas as pessoas</option></select></div>
+    </div>
+    <div class="tabela-wrap" id="t-cobrar"></div>
+  </section>
+
   <div class="grade g3">
     <section class="sst-card graf">
       <h3>Situação das ações</h3>
@@ -140,10 +164,6 @@
     </section>
   </div>
 
-  <section class="sst-card bloco" style="margin-bottom:16px">
-    <div class="cab"><div><h3>Quem está com as ações</h3><p class="sub" style="margin:0">Pelo campo "Quem irá fazer" / responsável da ação.</p></div></div>
-    <div class="tabela-wrap" id="t-quem"></div>
-  </section>
 
   <section class="sst-card bloco">
     <div class="cab">
@@ -231,6 +251,39 @@ async function carregar() {
     if (!a.uns.length) a.uns_nome = ['(sem unidade)'];
   });
   acoes = lista;
+  montarPessoas();
+}
+
+// ── Pessoas (campo "quem"): junta grafias da mesma pessoa e separa "A/B" ──
+const capital = t => String(t).toLowerCase().replace(/(^|[\s/(-])\S/g, c => c.toUpperCase()).replace(/\b(De|Da|Do|Dos|Das|E)\b/g, m => m.toLowerCase());
+function partesQuem(q) {
+  return String(q || '').split(/\s*(?:\/|,|;|\+|\n|\s+e\s+)\s*/i).map(x => x.replace(/^\s*\d+\s*[.)-]\s*/, '').trim()).filter(Boolean);
+}
+let PESSOA = {};   // chave normalizada do nome → { k, nome }
+function montarPessoas() {
+  const cont = {};
+  acoes.forEach(a => partesQuem(a.quem).forEach(n => { const k = norm(n).replace(/\s+/g, ' '); (cont[k] = cont[k] || { n: 0, formas: {} }).n++; cont[k].formas[n] = (cont[k].formas[n] || 0) + 1; }));
+  const porPrimeiro = {};
+  Object.keys(cont).forEach(k => (porPrimeiro[k.split(' ')[0]] = porPrimeiro[k.split(' ')[0]] || []).push(k));
+  PESSOA = {};
+  Object.entries(porPrimeiro).forEach(([pri, ks]) => {
+    const longos = ks.filter(k => k.includes(' '));
+    // Mesma pessoa quando só existe um nome completo com esse primeiro nome
+    if (longos.length <= 1) {
+      const alvo = longos[0] || ks[0];
+      const forma = Object.entries(cont[alvo].formas).sort((a, b) => b[1] - a[1])[0][0];
+      ks.forEach(k => PESSOA[k] = { k: alvo, nome: capital(forma) });
+    } else {
+      ks.forEach(k => {
+        const alvo = k.includes(' ') ? k : longos.sort((a, b) => cont[b].n - cont[a].n)[0];
+        PESSOA[k] = { k: alvo, nome: capital(Object.keys(cont[alvo].formas)[0]) };
+      });
+    }
+  });
+  acoes.forEach(a => {
+    const ps = partesQuem(a.quem).map(n => PESSOA[norm(n).replace(/\s+/g, ' ')]).filter(Boolean);
+    a.pessoas = ps.length ? [...new Map(ps.map(p => [p.k, p])).values()] : [{ k: '-', nome: 'Sem responsável definido' }];
+  });
 }
 
 // ── Filtros ───────────────────────────────────────────────────────
@@ -238,9 +291,9 @@ function dataBase(a) {
   return { prazo: a.prazoISO, criada: a.criadaISO, ocorrencia: a.ocorrISO, conclusao: a.concluida_em }[$('f-base').value] || null;
 }
 function filtradas(semBusca) {
-  const u = $('f-unidade').value, t = $('f-tecnico').value, tp = $('f-tipo').value, s = $('f-sit').value, de = $('f-de').value, ate = $('f-ate').value;
+  const pq = $('f-quem').value, u = $('f-unidade').value, t = $('f-tecnico').value, tp = $('f-tipo').value, s = $('f-sit').value, de = $('f-de').value, ate = $('f-ate').value;
   const termos = semBusca ? [] : norm($('f-busca').value).split(/\s+/).filter(Boolean);
-  return acoes.filter(a => (!u || a.uns.includes(u)) && (!t || a.tecnico === t) && (!tp || a.tipo === tp) &&
+  return acoes.filter(a => (!pq || a.pessoas.some(p => p.k === pq)) && (!u || a.uns.includes(u)) && (!t || a.tecnico === t) && (!tp || a.tipo === tp) &&
     (s === 'abertas' ? ABERTAS.includes(a.sit) : !s || a.sit === s) &&
     ((!de && !ate) || ((d => d && (!de || d >= de) && (!ate || d <= ate))(dataBase(a)))) &&
     termos.every(x => norm([a.oque, a.quem, a.numero, a.tecnico_nome, a.uns_nome.join(' '), a.origem].join(' ')).includes(x)));
@@ -372,16 +425,93 @@ function desenharGraficos(l) {
 }
 
 // ── Tabelas ───────────────────────────────────────────────────────
-function tabelaQuem(l) {
+// ── Quem cobrar ───────────────────────────────────────────────────
+let abertos = new Set();
+const diasAtraso = a => a.sit === 'atrasada' && a.prazoISO ? Math.round((new Date(SST.hojeISO()) - new Date(a.prazoISO)) / 864e5) : 0;
+function em7(a) { const h = SST.hojeISO(), f = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10); return ['pendente', 'andamento'].includes(a.sit) && a.prazoISO && a.prazoISO >= h && a.prazoISO <= f; }
+function grupoPessoas(l) {
   const g = {};
-  l.forEach(a => { const k = norm(a.quem) || '(não informado)'; (g[k] = g[k] || { nome: a.quem ? a.quem.trim().replace(/\s+/g, ' ') : '(não informado)', l: [] }).l.push(a); });
-  const ls = Object.values(g).map(x => ({ ...x, c: contar(x.l) })).filter(x => x.c.validas)
-    .sort((a, b) => b.c.atrasada - a.c.atrasada || b.c.abertas - a.c.abertas || a.nome.localeCompare(b.nome)).slice(0, 25);
-  if (!ls.length) return '<div class="vazio-p">Nenhuma ação no filtro.</div>';
-  return `<table class="tabela"><thead><tr><th>Quem</th><th class="num-r">Abertas</th><th class="num-r">Atrasadas</th><th class="num-r">Concluídas</th><th class="num-r">% concluído</th></tr></thead><tbody>
-    ${ls.map(x => `<tr><td><b>${esc(x.nome)}</b></td><td class="num-r">${x.c.abertas}</td>
-      <td class="num-r">${x.c.atrasada ? `<b class="prazo-atr">${x.c.atrasada}</b>` : '0'}</td><td class="num-r">${x.c.concluida}</td>
-      <td class="num-r">${x.c.pct === null ? '—' : x.c.pct + '%'}</td></tr>`).join('')}</tbody></table>`;
+  l.forEach(a => a.pessoas.forEach(p => (g[p.k] = g[p.k] || { k: p.k, nome: p.nome, l: [] }).l.push(a)));
+  return Object.values(g).map(x => {
+    const c = contar(x.l), atr = x.l.filter(a => a.sit === 'atrasada');
+    return { ...x, c, maior: Math.max(0, ...atr.map(diasAtraso)), vence: x.l.filter(em7).length,
+      tecs: [...new Set(x.l.map(a => a.tecnico_nome))], uns: [...new Set(x.l.flatMap(a => a.uns_nome))] };
+  }).filter(x => x.c.validas)
+    .sort((a, b) => (b.k === '-') - (a.k === '-') || b.c.atrasada - a.c.atrasada || b.maior - a.maior || b.vence - a.vence || b.c.abertas - a.c.abertas || a.nome.localeCompare(b.nome));
+}
+function selo(x) {
+  if (x.k === '-') return '<span class="selo sem">Definir responsável</span>';
+  if (x.c.atrasada) return '<span class="selo ja">Cobrar já</span>';
+  if (x.vence) return '<span class="selo at">Lembrar esta semana</span>';
+  if (x.c.abertas) return '<span class="selo ok">Em dia</span>';
+  return '<span class="selo ok">Tudo concluído</span>';
+}
+function miniBarra(c) {
+  return `<span class="barra-mini">${['concluida', 'andamento', 'pendente', 'atrasada'].map(k => c[k] ? `<span style="width:${100 * c[k] / c.validas}%;background:${css('--st-' + k)}"></span>` : '').join('')}</span>`;
+}
+function linhaAcao(a) {
+  const d = diasAtraso(a);
+  return `<tr><td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span></td>
+    <td>${esc(a.oque)}</td><td class="${d ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}${d ? `<span class="dias">${d} dia(s) de atraso</span>` : ''}</td>
+    <td><a class="rel" href="${a.link}">${esc(a.numero || '')}</a><span class="sub">${esc(a.uns_nome.join(', '))}</span></td><td>${esc(a.tecnico_nome)}</td></tr>`;
+}
+function mensagem(x) {
+  const ordem = l => [...l].sort((a, b) => (a.prazoISO || '9999').localeCompare(b.prazoISO || '9999'));
+  const item = a => `• ${a.oque.trim()} (${a.numero}${a.uns_nome[0] ? ' · ' + a.uns_nome[0] : ''}) — prazo ${a.prazoISO ? SST.dataBR(a.prazoISO) : (a.prazo || 'não definido')}${diasAtraso(a) ? `, ${diasAtraso(a)} dia(s) de atraso` : ''}`;
+  const atr = ordem(x.l.filter(a => a.sit === 'atrasada')), vence = ordem(x.l.filter(em7)), outras = ordem(x.l.filter(a => ['pendente', 'andamento'].includes(a.sit) && !em7(a)));
+  const pri = x.nome.split(' ')[0];
+  let t = `Olá, ${pri}! Tudo bem?\nSegue a situação das ações de segurança do trabalho que estão com você:\n`;
+  if (atr.length) t += `\n*ATRASADAS (${atr.length})*\n${atr.map(item).join('\n')}\n`;
+  if (vence.length) t += `\n*VENCEM NOS PRÓXIMOS 7 DIAS (${vence.length})*\n${vence.map(item).join('\n')}\n`;
+  if (outras.length) t += `\n*EM ABERTO (${outras.length})*\n${outras.map(item).join('\n')}\n`;
+  t += atr.length ? `\nPreciso que você me retorne hoje com a nova data de conclusão das atrasadas. Se alguma já foi feita, me avise para eu dar baixa.\nObrigada, ${perfil.nome.split(' ')[0]}.`
+                  : `\nQualquer dificuldade para cumprir os prazos, me avise.\nObrigada, ${perfil.nome.split(' ')[0]}.`;
+  return t;
+}
+function tabelaCobrar(l) {
+  const gs = grupoPessoas(l);
+  if (!gs.length) return '<div class="vazio-p">Nenhuma ação no filtro.</div>';
+  window._gs = gs;
+  return `<table class="tabela"><thead><tr><th>Pessoa (quem faz)</th><th>O que fazer</th><th class="num-r">Atrasadas</th><th class="num-r">Maior atraso</th>
+      <th class="num-r">Vencem em 7 dias</th><th class="num-r">Abertas</th><th>Andamento</th><th>Técnico que acompanha</th></tr></thead><tbody>
+    ${gs.map((x, i) => {
+      const ab = abertos.has(x.k), abertasL = x.l.filter(a => ABERTAS.includes(a.sit)).sort((a, b) => ({ atrasada: 0, andamento: 1, pendente: 2 }[a.sit] - { atrasada: 0, andamento: 1, pendente: 2 }[b.sit]) || (a.prazoISO || '9999').localeCompare(b.prazoISO || '9999'));
+      return `<tr class="pess ${ab ? 'aberto' : ''}" data-i="${i}">
+        <td><span class="seta">${SST.ic('chevron-right', 14)}</span><b>${esc(x.nome)}</b><span class="sub">${esc(x.uns.join(', '))}</span></td>
+        <td>${selo(x)}</td>
+        <td class="num-r">${x.c.atrasada ? `<b class="prazo-atr">${x.c.atrasada}</b>` : '0'}</td>
+        <td class="num-r">${x.maior ? `<b class="prazo-atr">${x.maior} dias</b>` : '—'}</td>
+        <td class="num-r">${x.vence || '0'}</td><td class="num-r">${x.c.abertas}</td>
+        <td>${miniBarra(x.c)}<small>${x.c.concluida}/${x.c.validas}</small></td>
+        <td>${esc(x.tecs.join(', '))}</td></tr>
+      ${ab ? `<tr class="det"><td colspan="8"><div class="det-in">
+        ${x.k === '-' ? '<p class="sub" style="margin:0 0 8px">Estas ações não têm "quem irá fazer". Cobre o técnico responsável para definir.</p>' : ''}
+        ${abertasL.length ? `<table><thead><tr><th>Situação</th><th>Ação</th><th>Prazo</th><th>Origem</th><th>Técnico</th></tr></thead><tbody>${abertasL.map(linhaAcao).join('')}</tbody></table>`
+          : '<p class="sub" style="margin:0">Nenhuma ação aberta. Tudo concluído no filtro atual.</p>'}
+        ${abertasL.length && x.k !== '-' ? `<div class="det-bot">
+          <button class="btn pequeno" data-copiar="${i}" type="button">${SST.ic('copy', 14)}<span>Copiar mensagem de cobrança</span></button>
+          <a class="btn pequeno" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(mensagem(x))}">${SST.ic('message-square', 14)}<span>Enviar pelo WhatsApp</span></a>
+          <button class="btn pequeno" data-filtrar="${esc(x.k)}" type="button">${SST.ic('list-checks', 14)}<span>Ver só as ações dele(a) no painel</span></button></div>` : ''}
+      </div></td></tr>` : ''}`;
+    }).join('')}</tbody></table>`;
+}
+function ligarCobrar() {
+  document.querySelectorAll('#t-cobrar tr.pess').forEach(tr => tr.onclick = () => {
+    const k = window._gs[+tr.dataset.i].k; abertos.has(k) ? abertos.delete(k) : abertos.add(k); desenharCobrar();
+  });
+  document.querySelectorAll('#t-cobrar [data-copiar]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    try { await navigator.clipboard.writeText(mensagem(window._gs[+b.dataset.copiar])); toast('Mensagem copiada. Cole no WhatsApp ou e-mail.', 'ok'); }
+    catch (er) { prompt('Copie a mensagem:', mensagem(window._gs[+b.dataset.copiar])); }
+  });
+  document.querySelectorAll('#t-cobrar [data-filtrar]').forEach(b => b.onclick = e => { e.stopPropagation(); $('f-quem').value = b.dataset.filtrar; desenhar(); $('t-acoes').scrollIntoView({ behavior: 'smooth' }); });
+}
+function desenharCobrar() { $('t-cobrar').innerHTML = tabelaCobrar(filtradas(true)); ligarCobrar(); }
+function opcoesQuem() {
+  const atual = $('f-quem').value, m = new Map();
+  acoes.forEach(a => a.pessoas.forEach(p => m.set(p.k, p.nome)));
+  $('f-quem').innerHTML = '<option value="">Todas as pessoas</option>' + [...m].sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('');
+  $('f-quem').value = atual;
 }
 function tabelaAcoes(l) {
   const ordem = { atrasada: 0, andamento: 1, pendente: 2, concluida: 3, cancelada: 4 }, hoje = SST.hojeISO();
@@ -396,7 +526,7 @@ function tabelaAcoes(l) {
         <td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span><br>
           <select class="mudar-st" data-k="${esc(k)}" title="Mudar status">${SST.opcoesStatus(a.status)}</select></td>
         <td>${esc(a.oque)}<span class="sub">${esc(a.origem)}</span></td>
-        <td>${esc(a.quem) || '<span class="sub">—</span>'}</td>
+        <td>${a.pessoas.map(p => esc(p.nome)).join(' / ')}</td>
         <td class="${a.sit === 'atrasada' ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}${dias ? `<span class="dias">${dias} dia(s) de atraso</span>` : ''}</td>
         <td><a class="rel" href="${a.link}">${esc(a.numero || '')}</a><br><span class="tipo-t">${TIPOS[a.tipo]}</span><span class="sub">${esc(a.uns_nome.join(', '))}</span></td>
         ${admin ? `<td>${esc(a.tecnico_nome)}</td>` : ''}
@@ -441,7 +571,7 @@ function exportarCSV() {
   const l = filtradas();
   const q = v => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
   const cab = ['Situação', 'Ação', 'Origem', 'Tipo', 'Quem', 'Prazo', 'Concluída em', 'Relatório/Inspeção', 'Unidade', 'Técnico responsável'];
-  const linhas = l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.origem, TIPOS[a.tipo], a.quem, a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo,
+  const linhas = l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.origem, TIPOS[a.tipo], a.pessoas.map(p => p.nome).join(' / '), a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo,
     a.concluida_em ? SST.dataBR(a.concluida_em) : '', a.numero, a.uns_nome.join(', '), a.tecnico_nome].map(q).join(';'));
   const el = document.createElement('a');
   el.href = URL.createObjectURL(new Blob(['﻿' + [cab.map(q).join(';'), ...linhas].join('\r\n')], { type: 'text/csv;charset=utf-8' }));
@@ -453,7 +583,7 @@ function desenhar() {
   const l = filtradas(true);
   desenharKpis(l);
   desenharGraficos(l);
-  $('t-quem').innerHTML = tabelaQuem(l);
+  desenharCobrar();
   desenharLista();
 }
 function desenharLista() {
@@ -469,6 +599,7 @@ async function atualizar(avisar) {
   try { await carregar(); } catch (e) { return; }
   const depois = foto();
   mudadas = new Set(Object.keys(depois).filter(k => antes[k] !== depois[k]));
+  opcoesQuem();
   desenhar();
   marcarVivo(true);
   if (avisar && mudadas.size) toast(`${mudadas.size} ação(ões) atualizada(s) agora.`, 'ok');
@@ -506,11 +637,12 @@ function ouvir() {
   $('f-tecnico').innerHTML += Object.entries(tecs).sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
   ['unidade', 'tecnico', 'tipo', 'sit'].forEach(k => { if (SST.param(k)) $('f-' + k).value = SST.param(k); });
 
-  ['f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-base'].forEach(id => $(id).addEventListener('change', desenhar));
+  opcoesQuem();
+  ['f-quem', 'f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-base'].forEach(id => $(id).addEventListener('change', desenhar));
   ['f-de', 'f-ate'].forEach(id => $(id).addEventListener('change', () => { marcarPeriodo(null); desenhar(); }));
   $('f-busca').addEventListener('input', desenharLista);
   document.querySelectorAll('#periodos button').forEach(b => b.onclick = () => periodo(b.dataset.p));
-  $('b-limpar').onclick = () => { ['f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-de', 'f-ate', 'f-busca'].forEach(id => $(id).value = ''); $('f-base').value = 'prazo'; marcarPeriodo(''); desenhar(); };
+  $('b-limpar').onclick = () => { ['f-quem', 'f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-de', 'f-ate', 'f-busca'].forEach(id => $(id).value = ''); $('f-base').value = 'prazo'; marcarPeriodo(''); desenhar(); };
   $('b-csv').onclick = exportarCSV;
   marcarPeriodo('');
   desenhar();
