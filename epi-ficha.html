@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ficha de EPI — Sistema SST</title>
-<link rel="icon" href="img/favicon.png">
+<link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/modulos.css">
 <style>
@@ -93,7 +93,7 @@ function desenhar(reciboId) {
     ${devols.map(d => `<tr><td>${SST.dataBR(d.data)}</td><td>${esc(d.epi_nome)}</td><td>${esc(d.ca || '—')}</td><td style="text-align:center">${d.quantidade}</td><td>${esc(d.motivo)}</td><td>${{ descarte: 'Descarte', estoque: 'Voltou ao estoque', higienizacao: 'Higienização' }[d.destino]}</td></tr>`).join('')}</tbody></table>` : '';
   const termo = (so[so.length - 1] || {}).termo || 'Declaro que recebi gratuitamente os EPIs relacionados, fui orientado(a) sobre o uso adequado, guarda e conservação, e me comprometo a usá-los conforme a NR-6.';
   $('folha').innerHTML = `
-    <div class="cab-ficha"><img src="img/logo-db.png" alt="DB Agronegócios"><div><h2>${reciboId ? 'Recibo de entrega de EPI' : 'Ficha de controle de EPI'}</h2><p>DB Agronegócios · Segurança do Trabalho</p></div>
+    <div class="cab-ficha"><img src="img/logo-isafe.png" alt="iSafe"><div><h2>${reciboId ? 'Recibo de entrega de EPI' : 'Ficha de controle de EPI'}</h2><p>DB Agronegócios · Segurança do Trabalho</p></div>
       <div class="cod">Emitida em ${SST.dataHoraBR(new Date().toISOString())}</div></div>
     <div class="dados">
       <div><span>Colaborador</span><b>${esc(c.nome)}</b></div>

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Painel de Ações — Sistema SST</title>
-<link rel="icon" href="img/favicon.png">
+<link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css">
 <style>
   .viz-root {
@@ -683,7 +683,7 @@ async function gerarPDF() {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   const W = 210, M = 14, AZUL = [22, 58, 99], CINZA = [100, 106, 115];
   const RGB = { concluida: [12, 163, 12], andamento: [42, 120, 214], pendente: [237, 161, 0], atrasada: [208, 59, 59], cancelada: [154, 165, 177] };
-  const logo = await imagemDataURL('img/logo-db.png');
+  const logo = await imagemDataURL('img/logo-isafe.png');
   const agora = SST.dataHoraBR(new Date().toISOString());
   const T = limpaPDF;
 

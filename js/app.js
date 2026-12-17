@@ -144,7 +144,7 @@
       <div class="lat-topo">
         <button class="lat-abrir" type="button" aria-label="Abrir menu">${window.ic('menu')}</button>
         <a class="marca" href="${admin ? 'painel.html' : 'index.html'}">
-          <img src="img/logo-db.png" alt="DB Agronegócios">
+          <img src="img/logo-isafe.png" alt="iSafe">
           <span><b>Sistema SST</b><small>Segurança do Trabalho</small></span>
         </a>
       </div>
