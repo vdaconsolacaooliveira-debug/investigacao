@@ -1,5 +1,5 @@
 -- =====================================================================
---  SISTEMA DE RELATÓRIOS SST — DB Agronegócios
+--  iSafe — Gestão de SST
 --  NIAT (FOR 005-001) e 5 Porquês (FOR 005-002)
 --
 --  Como usar: Supabase → SQL Editor → New query → colar tudo → Run.

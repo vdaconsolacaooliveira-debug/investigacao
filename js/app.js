@@ -1,5 +1,5 @@
 /* =====================================================================
-   Sistema SST — DB Agronegócios
+   iSafe — Gestão de SST
    Núcleo comum: conexão, login, barra superior, avisos e utilitários.
    ===================================================================== */
 (function () {
@@ -145,7 +145,7 @@
         <button class="lat-abrir" type="button" aria-label="Abrir menu">${window.ic('menu')}</button>
         <a class="marca" href="${admin ? 'painel.html' : 'index.html'}">
           <img src="img/logo-isafe.png" alt="iSafe">
-          <span><b>Sistema SST</b><small>Segurança do Trabalho</small></span>
+          <span><b>iSafe</b><small>Gestão de SST</small></span>
         </a>
       </div>
       <nav>${secoes.filter(sc => sc.itens.length).map(sc => `${sc.t ? `<div class="lat-secao">${sc.t}</div>` : ''}${sc.itens.map(link).join('')}`).join('')}</nav>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Painel de Ações — Sistema SST</title>
+<title>Painel de Ações — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css">
 <style>
@@ -801,7 +801,7 @@ async function gerarPDF() {
     doc.setPage(i);
     doc.setDrawColor(210); doc.setLineWidth(0.2); doc.line(M, 287, W - M, 287);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA);
-    doc.text(T(`Sistema SST - DB Agronegócios  |  Emitido em ${agora}`), M, 291);
+    doc.text(T(`iSafe  |  Emitido em ${agora}`), M, 291);
     doc.text(`Página ${i} de ${n}`, W - M, 291, { align: 'right' });
   }
   doc.save(`relatorio-acoes-${SST.hojeISO()}.pdf`);

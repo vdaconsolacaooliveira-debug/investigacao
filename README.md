@@ -1,4 +1,4 @@
-# Sistema SST — DB Agronegócios
+# iSafe — Gestão de SST
 
 Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 Porquês (FOR 005-002), com login, banco de dados e numeração por unidade.
 

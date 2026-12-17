@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>eSocial S-2240 — Sistema SST</title>
+<title>eSocial S-2240 — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/modulos.css">
@@ -26,7 +26,7 @@
   <div class="sst-titulo">
     <div><h1>eSocial — S-2240</h1><p>Condições ambientais do trabalho: agentes nocivos, EPC e EPI (com o CA) de cada trabalhador, no leiaute oficial S-1.3.</p></div>
   </div>
-  <div class="alerta info">O envio ao eSocial hoje é feito por outro sistema. Para não haver dois envios sobrescrevendo um ao outro, esta tela <b>gera o S-2240 (XML no leiaute oficial e planilha)</b> para quem transmite. A transmissão direta com o certificado A1 da DB pode ser ligada depois, quando decidirem centralizar o envio aqui.</div>
+  <div class="alerta info">O envio ao eSocial hoje é feito por outro sistema. Para não haver dois envios sobrescrevendo um ao outro, esta tela <b>gera o S-2240 (XML no leiaute oficial e planilha)</b> para quem transmite. A transmissão direta com o certificado A1 da empresa pode ser ligada depois, quando decidirem centralizar o envio aqui.</div>
 
   <div class="abas" id="abas">
     <button data-aba="trabalhadores"><i data-ic="users"></i>Trabalhadores</button>
@@ -181,7 +181,7 @@ function xmlTrab(c, seq = 1) {
   const resp = ausencia ? `<respReg><cpfResp>${so(cfg.respCpf)}</cpfResp></respReg>`
     : `<respReg><cpfResp>${so(cfg.respCpf)}</cpfResp><ideOC>${cfg.respIdeOC || 4}</ideOC>${cfg.respIdeOC == 9 ? `<dscOC>${xe(cfg.respDscOC)}</dscOC>` : ''}<nrOC>${xe(cfg.respNrOC)}</nrOC><ufOC>${xe((cfg.respUfOC || '').toUpperCase())}</ufOC></respReg>`;
   const corpo = `<eSocial xmlns="http://www.esocial.gov.br/schema/evt/evtExpRisco/v_S_01_03_00"><evtExpRisco Id="${idEvento(seq)}">` +
-    `<ideEvento><indRetif>1</indRetif><tpAmb>${cfg.tpAmb || 1}</tpAmb><procEmi>1</procEmi><verProc>SistemaSST-DB-1.0</verProc></ideEvento>` +
+    `<ideEvento><indRetif>1</indRetif><tpAmb>${cfg.tpAmb || 1}</tpAmb><procEmi>1</procEmi><verProc>iSafe-1.0</verProc></ideEvento>` +
     `<ideEmpregador><tpInsc>${cfg.tpInsc || 1}</tpInsc><nrInsc>${raiz}</nrInsc></ideEmpregador>` +
     `<ideVinculo><cpfTrab>${so(c.cpf)}</cpfTrab><matricula>${xe(c.matricula)}</matricula></ideVinculo>` +
     `<infoExpRisco><dtIniCondicao>${dataCondicao(c)}</dtIniCondicao>` +
@@ -194,7 +194,7 @@ function nomeArq(c) { return `S-2240_${so(c.cpf)}_${MOD.norm(c.nome).replace(/[^
 async function verXml(c) {
   const x = xmlTrab(c);
   const v = await MOD.janela({ titulo: 'S-2240 — ' + c.nome, largo: true, botao: 'Baixar XML', campos: [],
-    html: `<pre class="xml">${esc(bonito(x))}</pre><p style="font-size:12px;color:var(--cinza)">Arquivo sem assinatura digital. O sistema que transmite assina com o certificado da DB antes de enviar.</p>` });
+    html: `<pre class="xml">${esc(bonito(x))}</pre><p style="font-size:12px;color:var(--cinza)">Arquivo sem assinatura digital. O sistema que transmite assina com o certificado da empresa antes de enviar.</p>` });
   if (v) MOD.baixar(nomeArq(c), x, 'application/xml');
 }
 async function gerarMarcados() {
