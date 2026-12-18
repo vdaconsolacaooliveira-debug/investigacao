@@ -40,22 +40,9 @@
     <div class="campo"><label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required></div>
     <button class="btn primario bloco" type="submit">Entrar</button>
   </form>
-  <div class="links"><a data-ir="cadastro">Criar cadastro</a><a data-ir="esqueci">Esqueci a senha</a></div>
+  <div class="links"><span class="sub" style="margin:0">Acesso criado pelo Administrador da sua empresa.</span><a data-ir="esqueci">Esqueci a senha</a></div>
 </template>
 
-<template id="tpl-cadastro">
-  <h1>Criar cadastro</h1>
-  <p class="sub">Depois do cadastro, o Administrador precisa liberar o seu acesso.</p>
-  <div id="msg"></div>
-  <form id="f">
-    <div class="campo"><label for="nome">Nome completo</label><input id="nome" type="text" autocomplete="name" required></div>
-    <div class="campo"><label for="email">E-mail</label><input id="email" type="email" autocomplete="email" required></div>
-    <div class="campo"><label for="senha">Senha (mínimo 6 caracteres)</label><input id="senha" type="password" minlength="6" autocomplete="new-password" required></div>
-    <div class="campo"><label for="senha2">Repita a senha</label><input id="senha2" type="password" minlength="6" autocomplete="new-password" required></div>
-    <button class="btn primario bloco" type="submit">Cadastrar</button>
-  </form>
-  <div class="links"><a data-ir="entrar"><i data-ic="arrow-left"></i> Já tenho cadastro</a></div>
-</template>
 
 <template id="tpl-esqueci">
   <h1>Recuperar senha</h1>
@@ -69,8 +56,8 @@
 </template>
 
 <template id="tpl-novasenha">
-  <h1>Nova senha</h1>
-  <p class="sub">Escolha a sua nova senha de acesso.</p>
+  <h1 id="ns-tit">Nova senha</h1>
+  <p class="sub" id="ns-sub">Escolha a sua nova senha de acesso.</p>
   <div id="msg"></div>
   <form id="f">
     <div class="campo"><label for="senha">Nova senha</label><input id="senha" type="password" minlength="6" autocomplete="new-password" required></div>
@@ -82,11 +69,19 @@
 <template id="tpl-espera">
   <div class="espera">
     <div class="icone" id="esp-ic"><i data-ic="hourglass" data-tam="44"></i></div>
-    <h1 id="esp-tit">Cadastro aguardando aprovação</h1>
-    <p class="sub" id="esp-txt">Seu cadastro foi recebido. Assim que o Administrador liberar o acesso, você já consegue entrar.</p>
+    <h1 id="esp-tit">Sem acesso a empresas</h1>
+    <p class="sub" id="esp-txt">Seu login existe, mas nenhuma empresa liberou acesso para você (ou o acesso foi bloqueado). Fale com o Administrador da sua empresa.</p>
     <button class="btn primario bloco" id="b-verificar" type="button">Verificar de novo</button>
     <div class="links" style="justify-content:center"><a id="b-sair">Sair</a></div>
   </div>
+</template>
+
+<template id="tpl-empresas">
+  <h1>Escolha a empresa</h1>
+  <p class="sub">Você vê e registra os dados de uma empresa por vez. Dá para trocar depois pelo menu.</p>
+  <div id="msg"></div>
+  <div class="lista-empresas" id="lista-emp"></div>
+  <div class="links" style="justify-content:center"><a id="b-sair2">Sair</a></div>
 </template>
 
 <!-- ===================== MENU INICIAL ===================== -->
@@ -180,18 +175,6 @@ const acoes = {
     if (error) throw error;
     await iniciar();
   }),
-  cadastro: f => ocupado(f, async () => {
-    const s1 = document.getElementById('senha').value, s2 = document.getElementById('senha2').value;
-    if (s1 !== s2) return msg('As senhas não são iguais.');
-    if (v('nome').split(/\s+/).length < 2) return msg('Informe nome e sobrenome.');
-    const { data, error } = await sb.auth.signUp({
-      email: v('email'), password: s1,
-      options: { data: { nome: v('nome') }, emailRedirectTo: location.origin + location.pathname }
-    });
-    if (error) throw error;
-    if (data.session) return iniciar();
-    mostrarAcesso('entrar', { tipo: 'ok', texto: 'Cadastro feito! Confirme o e-mail pelo link que enviamos. Depois, aguarde o Administrador liberar o acesso.' });
-  }),
   esqueci: f => ocupado(f, async () => {
     const { error } = await sb.auth.resetPasswordForEmail(v('email'), { redirectTo: location.origin + location.pathname });
     if (error) throw error;
@@ -202,6 +185,7 @@ const acoes = {
     if (s1 !== s2) return msg('As senhas não são iguais.');
     const { error } = await sb.auth.updateUser({ password: s1 });
     if (error) throw error;
+    await sb.rpc('senha_trocada');
     modoRecuperacao = false;
     history.replaceState(null, '', location.pathname);
     toast('Senha alterada.', 'ok');
@@ -209,15 +193,38 @@ const acoes = {
   })
 };
 
-function mostrarEspera(perfil) {
+function mostrarEspera() {
   mostrarAcesso('espera');
-  if (perfil.situacao === 'bloqueado') {
-    document.getElementById('esp-ic').innerHTML = SST.ic('lock', 44);
-    document.getElementById('esp-tit').textContent = 'Acesso bloqueado';
-    document.getElementById('esp-txt').textContent = 'Seu acesso está bloqueado. Fale com o Administrador do sistema.';
-  }
+  document.getElementById('esp-ic').innerHTML = SST.ic('lock', 44);
   document.getElementById('b-verificar').onclick = iniciar;
   document.getElementById('b-sair').onclick = SST.sair;
+}
+
+// Primeiro acesso (ou senha redefinida): a senha provisória precisa ser trocada
+function mostrarTrocaObrigatoria() {
+  mostrarAcesso('novasenha');
+  document.getElementById('ns-tit').textContent = 'Crie a sua senha';
+  document.getElementById('ns-sub').textContent = 'Você entrou com uma senha provisória. Escolha agora a sua senha pessoal (mínimo 6 caracteres).';
+}
+
+// Escolha da empresa em que vai trabalhar
+function mostrarEmpresas(perfil) {
+  mostrarAcesso('empresas');
+  const lista = (perfil.empresas || []).filter(e => e.ativa || perfil.super);
+  document.getElementById('lista-emp').innerHTML = lista.map(e => `
+    <button type="button" class="empresa-op ${e.id === perfil.empresa_atual ? 'atual' : ''}" data-id="${e.id}">
+      ${SST.ic('building-2', 20)}
+      <span><b>${esc(e.nome)}</b><small>${e.modelo ? 'Padrão copiado para empresas novas' : (e.cnpj ? 'CNPJ ' + esc(e.cnpj) : '')}${!e.ativa ? ' · suspensa' : ''}</small></span>
+      <em>${e.id === perfil.empresa_atual ? 'atual' : (e.papel === 'admin' ? 'Administrador' : 'Usuário')}</em>
+    </button>`).join('');
+  document.querySelectorAll('.empresa-op').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await SST.escolherEmpresa(b.dataset.id); }
+    catch (e) { b.disabled = false; return msg(traduzErro(e)); }
+    history.replaceState(null, '', location.pathname);
+    iniciar();
+  });
+  document.getElementById('b-sair2').onclick = SST.sair;
 }
 
 // ── Menu inicial ─────────────────────────────────────────────────
@@ -228,11 +235,9 @@ async function mostrarMenu(perfil) {
 
   if (perfil.papel === 'admin') {
     document.getElementById('atalhos').insertAdjacentHTML('beforeend',
-      `<a class="sst-card atalho" href="usuarios.html"><span class="ic"><i data-ic="users" data-tam="22"></i></span><div><b>Usuários</b><span id="pend-txt">Aprovar e gerenciar acessos</span></div></a>
+      `<a class="sst-card atalho" href="usuarios.html"><span class="ic"><i data-ic="users" data-tam="22"></i></span><div><b>Usuários</b><span>Criar e gerenciar acessos</span></div></a>
        <a class="sst-card atalho" href="configuracoes.html"><span class="ic"><i data-ic="settings" data-tam="22"></i></span><div><b>Configurações</b><span>Listas da NIAT e do Ishikawa</span></div></a>
        <a class="sst-card atalho" href="historico.html"><span class="ic"><i data-ic="history" data-tam="22"></i></span><div><b>Histórico de alterações</b><span>Quem alterou o quê e quando</span></div></a>`);
-    const { count } = await sb.from('perfis').select('id', { count: 'exact', head: true }).eq('situacao', 'pendente');
-    if (count) document.getElementById('pend-txt').innerHTML = `<b style="color:#8a6510;display:inline">${count} aguardando aprovação</b>`;
   }
 
   const { data, error } = await sb.from('lista_relatorios')
@@ -293,7 +298,14 @@ async function iniciar() {
   let perfil;
   try { perfil = await SST.perfilAtual(); } catch (e) { return mostrarAcesso('entrar', { texto: traduzErro(e) }); }
   if (!perfil) return mostrarAcesso('entrar', { texto: 'Perfil não encontrado. Fale com o Administrador.' });
-  if (perfil.situacao !== 'ativo') return mostrarEspera(perfil);
+  if (perfil.trocar_senha) return mostrarTrocaObrigatoria();
+  const disponiveis = (perfil.empresas || []).filter(e => e.ativa || perfil.super);
+  if (!disponiveis.length) return mostrarEspera();
+  if (!perfil.empresa && disponiveis.length === 1) {
+    try { await SST.escolherEmpresa(disponiveis[0].id); } catch (e) { return mostrarAcesso('entrar', { texto: traduzErro(e) }); }
+    return iniciar();
+  }
+  if (!perfil.empresa || SST.param('empresa')) return mostrarEmpresas(perfil);
   if (perfil.papel === 'admin' && !SST.param('menu')) return location.replace('painel.html');
   return mostrarMenu(perfil);
 }

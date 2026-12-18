@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Empresas — iSafe</title>
+<link rel="icon" href="img/favicon.png?v=2">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+
+<main class="sst-main">
+  <div class="sst-titulo">
+    <div>
+      <h1>Empresas</h1>
+      <p>Conta gestora iSafe: cadastre empresas clientes, suspenda ou reative o acesso e entre em qualquer uma para gerenciar.</p>
+    </div>
+    <button class="btn primario" id="b-nova" type="button"><i data-ic="plus"></i><span>Nova empresa</span></button>
+  </div>
+
+  <div class="alerta info">
+    Cada empresa vê só os próprios dados. Empresa nova já recebe os checklists de NR, o Ishikawa e as listas da NIAT do
+    <b>Modelo iSafe (padrão)</b>. Para mudar esse padrão, entre no Modelo e edite em Configurações.
+    <b>Suspender</b> bloqueia o acesso de todos os usuários da empresa, sem apagar nada.
+  </div>
+
+  <div class="sst-card tabela-wrap" id="lista"></div>
+</main>
+
+<!-- Nova empresa / editar -->
+<dialog id="dlg-emp" class="dlg">
+  <form method="dialog" id="f-emp" style="padding:22px 24px">
+    <h2 style="margin:0 0 12px;color:var(--azul);font-size:18px" id="e-tit">Nova empresa</h2>
+    <div class="campo"><label for="e-nome">Nome da empresa</label><input id="e-nome" autocomplete="off" required></div>
+    <div class="campo"><label for="e-cnpj">CNPJ</label><input id="e-cnpj" autocomplete="off" placeholder="00.000.000/0000-00"></div>
+    <div class="campo"><label for="e-obs">Observações (só a gestora vê)</label><input id="e-obs" autocomplete="off" placeholder="contrato, contato, módulos contratados…"></div>
+    <div id="e-admin">
+      <div class="secao-rotulo" style="margin-top:6px">Primeiro administrador da empresa</div>
+      <p style="margin:0 0 10px;color:var(--cinza);font-size:12.5px">Opcional. Ele vai criar os demais usuários da empresa. Dá para fazer depois.</p>
+      <div class="campo"><label for="a-nome">Nome completo</label><input id="a-nome" autocomplete="off"></div>
+      <div class="campo"><label for="a-email">E-mail</label><input id="a-email" type="email" autocomplete="off"></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" value="cancelar" type="submit" formnovalidate>Cancelar</button>
+      <button class="btn primario" id="e-ok" type="button"><i data-ic="save"></i><span>Salvar</span></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Senha provisória -->
+<dialog id="dlg-senha" class="dlg">
+  <form method="dialog" style="padding:22px 24px">
+    <h2 style="margin:0 0 6px;color:var(--azul);font-size:18px">Empresa criada</h2>
+    <p style="margin:0;color:#374151;font-size:14px;line-height:1.5" id="s-txt"></p>
+    <div class="senha-prov" id="s-senha"></div>
+    <div class="alerta aviso" style="font-size:12.5px">Anote ou copie agora: a senha não aparece de novo. No primeiro acesso, o sistema pede para ele criar a senha pessoal.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" id="s-copiar" type="button"><i data-ic="copy"></i><span>Copiar acesso</span></button>
+      <button class="btn primario" value="ok" type="submit">Pronto</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST;
+let eu, lista = [];
+const $ = id => document.getElementById(id);
+
+function desenhar() {
+  $('lista').innerHTML = `<table class="tabela"><thead><tr>
+    <th>Empresa</th><th>Situação</th><th>Usuários ativos</th><th>Administradores</th><th>Desde</th><th></th>
+  </tr></thead><tbody>${lista.map(e => `
+    <tr data-id="${e.id}" style="cursor:default">
+      <td><b>${esc(e.nome)}</b>${e.id === eu.empresa_atual ? ' <span class="sub" style="display:inline">(atual)</span>' : ''}
+        <span class="sub">${e.modelo ? 'Padrão copiado para empresas novas' : (e.cnpj ? 'CNPJ ' + esc(e.cnpj) : 'sem CNPJ')}${e.obs && !e.modelo ? ' · ' + esc(e.obs) : ''}</span></td>
+      <td>${e.modelo ? '<span class="etiqueta padrao">Modelo</span>' : `<span class="etiqueta ${e.ativa ? 'ativo' : 'bloqueado'}">${e.ativa ? 'Ativa' : 'Suspensa'}</span>`}</td>
+      <td>${e.usuarios}</td>
+      <td>${esc(e.administradores || '—')}</td>
+      <td style="white-space:nowrap">${SST.dataBR(e.criado_em)}</td>
+      <td class="acoes"><div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn pequeno primario" data-a="entrar">${SST.ic('arrow-right', 14)}<span>Entrar</span></button>
+        <button class="btn pequeno" data-a="usuarios">${SST.ic('users', 14)}<span>Usuários</span></button>
+        <button class="btn pequeno" data-a="editar">${SST.ic('pencil', 14)}<span>Editar</span></button>
+        ${e.modelo ? '' : (e.ativa
+          ? `<button class="btn pequeno perigo" data-a="suspender">${SST.ic('lock', 14)}<span>Suspender</span></button>`
+          : `<button class="btn pequeno verde" data-a="reativar">${SST.ic('lock-open', 14)}<span>Reativar</span></button>`)}
+      </div></td>
+    </tr>`).join('')}</tbody></table>`;
+  document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => agir(b.closest('tr').dataset.id, b.dataset.a));
+}
+
+async function agir(id, acao) {
+  const e = lista.find(x => x.id === id);
+  if (acao === 'entrar' || acao === 'usuarios') {
+    try { await SST.escolherEmpresa(id); } catch (err) { return toast(traduzErro(err), 'erro'); }
+    location.href = acao === 'usuarios' ? 'usuarios.html' : 'painel.html';
+    return;
+  }
+  if (acao === 'editar') return abrir(e);
+  const ativa = acao === 'reativar';
+  if (!confirm(ativa ? `Reativar ${e.nome}? Os usuários dela voltam a entrar.`
+                     : `Suspender ${e.nome}? Nenhum usuário dela consegue entrar até você reativar. Os dados ficam guardados.`)) return;
+  const { error } = await sb.from('empresas').update({ ativa }).eq('id', id);
+  if (error) return toast(traduzErro(error), 'erro');
+  toast(ativa ? 'Empresa reativada.' : 'Empresa suspensa.', 'ok');
+  await carregar();
+}
+
+function abrir(e) {
+  $('f-emp').reset();
+  $('e-tit').textContent = e ? 'Editar empresa' : 'Nova empresa';
+  $('e-admin').hidden = !!e;
+  if (e) { $('e-nome').value = e.nome; $('e-cnpj').value = e.cnpj; $('e-obs').value = e.obs; }
+  $('e-ok').disabled = false;
+  $('e-ok').onclick = async () => {
+    const nome = $('e-nome').value.trim(), cnpj = $('e-cnpj').value.trim(), obs = $('e-obs').value.trim();
+    if (!nome) return toast('Informe o nome da empresa.', 'erro');
+    $('e-ok').disabled = true;
+    try {
+      if (e) {
+        const { error } = await sb.from('empresas').update({ nome, cnpj, obs }).eq('id', e.id);
+        if (error) throw error;
+        $('dlg-emp').close(); toast('Empresa atualizada.', 'ok');
+      } else {
+        const aNome = $('a-nome').value.trim(), aEmail = $('a-email').value.trim();
+        if (!!aNome !== !!aEmail) throw new Error('Para o primeiro administrador, informe nome e e-mail (ou deixe os dois em branco).');
+        const { data: novaId, error } = await sb.rpc('criar_empresa', { p_nome: nome, p_cnpj: cnpj });
+        if (error) throw error;
+        if (obs) await sb.from('empresas').update({ obs }).eq('id', novaId);
+        $('dlg-emp').close();
+        if (aEmail) {
+          try {
+            const r = await SST.gerenciarUsuarios({ acao: 'criar', empresa_id: novaId, nome: aNome, email: aEmail, papel: 'admin' });
+            if (r.novo) {
+              $('s-txt').innerHTML = `<b>${esc(nome)}</b> foi criada. Administrador: <b>${esc(r.nome)}</b> (${esc(r.email)}), senha provisória:`;
+              $('s-senha').textContent = r.senha;
+              $('s-copiar').onclick = async () => {
+                const t = `Acesso ao iSafe (${nome})\nEndereço: ${location.origin}${location.pathname.replace(/[^/]*$/, '')}\nE-mail: ${r.email}\nSenha provisória: ${r.senha}\nNo primeiro acesso, o sistema pede para você criar a sua senha.`;
+                try { await navigator.clipboard.writeText(t); toast('Dados de acesso copiados.', 'ok'); } catch (x) { toast('Selecione a senha e copie.', 'erro'); }
+              };
+              $('dlg-senha').showModal();
+            } else toast(`${nome} criada. ${r.nome} já tinha login no iSafe e agora também administra esta empresa.`, 'ok', 7000);
+          } catch (err) { toast(`Empresa criada, mas o administrador não: ${traduzErro(err)}`, 'erro', 8000); }
+        } else toast('Empresa criada.', 'ok');
+      }
+      await carregar();
+    } catch (err) { $('e-ok').disabled = false; toast(traduzErro(err), 'erro', 6000); }
+  };
+  $('dlg-emp').showModal();
+  $('e-nome').focus();
+}
+
+async function carregar() {
+  const { data, error } = await sb.rpc('lista_empresas');
+  if (error) return toast(traduzErro(error), 'erro');
+  lista = data;
+  desenhar();
+}
+
+(async function () {
+  try { eu = await SST.exigirLogin({ gestora: true }); } catch (e) { return; }
+  await SST.barra(eu, 'empresas');
+  $('b-nova').onclick = () => abrir(null);
+  await carregar();
+})();
+</script>
+</body>
+</html>

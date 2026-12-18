@@ -14,35 +14,66 @@
   <div class="sst-titulo">
     <div>
       <h1>Usuários</h1>
-      <p>Libere cadastros novos, defina quem é Administrador e bloqueie acessos.</p>
+      <p id="sub">Crie acessos, defina quem é Administrador e bloqueie quem não deve mais entrar.</p>
     </div>
+    <button class="btn primario" id="b-novo" type="button"><i data-ic="user-plus"></i><span>Novo usuário</span></button>
   </div>
 
   <div class="alerta info">
-    <b>Administrador</b> vê e edita os relatórios de todos e gerencia usuários.
+    <b>Administrador</b> vê e edita os relatórios de todos desta empresa e gerencia os usuários dela.
     <b>Usuário padrão</b> vê e edita só os relatórios pelos quais é responsável.
+    Cada usuário só enxerga os dados das empresas em que tem acesso.
   </div>
 
-  <div class="secao-rotulo" id="rot-pend" hidden>Aguardando aprovação</div>
-  <div class="sst-card tabela-wrap" id="pendentes" hidden></div>
-
-  <div class="secao-rotulo">Todos os usuários</div>
   <div class="sst-card tabela-wrap" id="todos"></div>
 </main>
 
-<dialog id="dlg-excluir" style="border:none;border-radius:10px;padding:0;max-width:460px;width:92%;box-shadow:var(--sombra-forte)">
+<!-- Novo usuário -->
+<dialog id="dlg-novo" class="dlg">
+  <form method="dialog" id="f-novo" style="padding:22px 24px">
+    <h2 style="margin:0 0 6px;color:var(--azul);font-size:18px">Novo usuário</h2>
+    <p style="margin:0 0 14px;color:var(--cinza);font-size:13px">O sistema cria uma senha provisória. A pessoa troca no primeiro acesso.
+      Se o e-mail já tiver login no iSafe (em outra empresa), ele só ganha acesso a esta.</p>
+    <div class="campo"><label for="n-nome">Nome completo</label><input id="n-nome" autocomplete="off" required></div>
+    <div class="campo"><label for="n-email">E-mail</label><input id="n-email" type="email" autocomplete="off" required></div>
+    <div class="campo"><label for="n-papel">Papel</label>
+      <select id="n-papel"><option value="padrao">Usuário padrão</option><option value="admin">Administrador</option></select></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" value="cancelar" type="submit" formnovalidate>Cancelar</button>
+      <button class="btn primario" id="n-ok" type="button"><i data-ic="user-plus"></i><span>Criar acesso</span></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Senha provisória -->
+<dialog id="dlg-senha" class="dlg">
   <form method="dialog" style="padding:22px 24px">
-    <h2 style="margin:0 0 6px;color:var(--grave);font-size:18px">Excluir usuário</h2>
+    <h2 style="margin:0 0 6px;color:var(--azul);font-size:18px" id="s-tit">Acesso criado</h2>
+    <p style="margin:0;color:#374151;font-size:14px;line-height:1.5" id="s-txt"></p>
+    <div class="senha-prov" id="s-senha"></div>
+    <div class="alerta aviso" style="font-size:12.5px">Anote ou copie agora: a senha não aparece de novo. Envie para a pessoa por um canal seguro.
+      No primeiro acesso, o sistema pede para ela criar a senha pessoal.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" id="s-copiar" type="button"><i data-ic="copy"></i><span>Copiar acesso</span></button>
+      <button class="btn primario" value="ok" type="submit">Pronto</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-excluir" class="dlg">
+  <form method="dialog" style="padding:22px 24px">
+    <h2 style="margin:0 0 6px;color:var(--grave);font-size:18px">Remover usuário desta empresa</h2>
     <p id="ex-txt" style="margin:0 0 14px;color:#374151;line-height:1.5;font-size:14px"></p>
     <div class="campo" id="ex-resp-campo" hidden>
       <label for="ex-resp">Quem vai assumir os relatórios dele?</label>
       <select id="ex-resp"></select>
     </div>
-    <div class="alerta info" style="font-size:12px">O acesso é apagado de vez. Os relatórios continuam no sistema e o nome dele fica no histórico.</div>
-    <div class="campo"><label for="ex-conf">Para confirmar, digite <b>EXCLUIR</b></label><input id="ex-conf" autocomplete="off"></div>
+    <div class="alerta info" style="font-size:12px">Ele perde o acesso a esta empresa. Os relatórios continuam no sistema e o nome dele fica no histórico.
+      Se ele não tiver acesso a nenhuma outra empresa, o login é apagado.</div>
+    <div class="campo"><label for="ex-conf">Para confirmar, digite <b>REMOVER</b></label><input id="ex-conf" autocomplete="off"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="btn" value="cancelar" type="submit">Cancelar</button>
-      <button class="btn" id="ex-ok" type="button" style="background:var(--grave);border-color:var(--grave);color:#fff" disabled><i data-ic="trash-2"></i><span>Excluir</span></button>
+      <button class="btn" id="ex-ok" type="button" style="background:var(--grave);border-color:var(--grave);color:#fff" disabled><i data-ic="trash-2"></i><span>Remover</span></button>
     </div>
   </form>
 </dialog>
@@ -56,92 +87,120 @@ const { sb, esc, toast, traduzErro } = SST;
 let eu, lista = [];
 const $ = id => document.getElementById(id);
 
-function linha(u, pend) {
+function linha(u) {
   const proprio = u.id === eu.id;
   const acoes = [];
-  if (u.situacao === 'pendente') acoes.push(`<button class="btn pequeno verde" data-a="aprovar">${SST.ic('user-check', 14)}<span>Aprovar</span></button>`, `<button class="btn pequeno perigo" data-a="bloquear">Recusar</button>`, `<button class="btn pequeno perigo" data-a="excluir" title="Excluir cadastro" aria-label="Excluir cadastro">${SST.ic('trash-2', 14)}</button>`);
-  else if (!proprio) {
+  if (!proprio && !u.super_admin) {
     if (u.situacao === 'ativo') acoes.push(`<button class="btn pequeno perigo" data-a="bloquear">${SST.ic('lock', 14)}<span>Bloquear</span></button>`);
-    if (u.situacao === 'bloqueado') acoes.push(`<button class="btn pequeno" data-a="aprovar">${SST.ic('lock-open', 14)}<span>Reativar</span></button>`);
+    else acoes.push(`<button class="btn pequeno" data-a="ativar">${SST.ic('lock-open', 14)}<span>Reativar</span></button>`);
     acoes.push(u.papel === 'admin'
       ? `<button class="btn pequeno" data-a="padrao">${SST.ic('user', 14)}<span>Tornar padrão</span></button>`
       : `<button class="btn pequeno" data-a="admin">${SST.ic('shield-check', 14)}<span>Tornar administrador</span></button>`);
-    acoes.push(`<button class="btn pequeno perigo" data-a="excluir" title="Excluir usuário">${SST.ic('trash-2', 14)}<span>Excluir</span></button>`);
+    acoes.push(`<button class="btn pequeno" data-a="senha" title="Gerar nova senha provisória">${SST.ic('key-round', 14)}<span>Nova senha</span></button>`);
+    acoes.push(`<button class="btn pequeno perigo" data-a="remover" title="Remover desta empresa">${SST.ic('trash-2', 14)}<span>Remover</span></button>`);
   }
+  const papel = u.super_admin ? 'Gestora iSafe' : u.papel === 'admin' ? 'Administrador' : 'Padrão';
   return `<tr data-id="${u.id}" style="cursor:default">
     <td><b>${esc(u.nome || '—')}</b>${proprio ? ' <span class="sub" style="display:inline">(você)</span>' : ''}<span class="sub">${esc(u.email)}</span></td>
-    <td><span class="etiqueta ${u.papel}">${u.papel === 'admin' ? 'Administrador' : 'Padrão'}</span></td>
-    <td><span class="etiqueta ${u.situacao}">${{ pendente: 'Pendente', ativo: 'Ativo', bloqueado: 'Bloqueado' }[u.situacao]}</span></td>
+    <td><span class="etiqueta ${u.super_admin ? 'admin' : u.papel}">${papel}</span></td>
+    <td><span class="etiqueta ${u.situacao}">${u.situacao === 'ativo' ? 'Ativo' : 'Bloqueado'}</span></td>
     <td style="white-space:nowrap">${SST.dataHoraBR(u.criado_em)}</td>
-    <td>${pend ? '' : esc(u._qtd ?? 0)}</td>
-    <td class="acoes"><div style="display:flex;gap:6px;justify-content:flex-end">${acoes.join('')}</div></td>
+    <td>${esc(u._qtd ?? 0)}</td>
+    <td class="acoes"><div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">${acoes.join('')}</div></td>
   </tr>`;
 }
 
-function tabela(itens, pend) {
-  return `<table class="tabela"><thead><tr>
-    <th>Nome / e-mail</th><th>Papel</th><th>Situação</th><th>Cadastro</th><th>${pend ? '' : 'Relatórios'}</th><th></th>
-  </tr></thead><tbody>${itens.map(u => linha(u, pend)).join('')}</tbody></table>`;
+function desenhar() {
+  $('todos').innerHTML = lista.length ? `<table class="tabela"><thead><tr>
+    <th>Nome / e-mail</th><th>Papel</th><th>Situação</th><th>Acesso desde</th><th>Relatórios</th><th></th>
+  </tr></thead><tbody>${lista.map(linha).join('')}</tbody></table>`
+    : `<div class="vazio"><div class="ic">${SST.ic('users', 40)}</div>Nenhum usuário nesta empresa ainda. Use "Novo usuário".</div>`;
+  document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => agir(b.closest('tr').dataset.id, b.dataset.a));
 }
 
-function desenhar() {
-  const pend = lista.filter(u => u.situacao === 'pendente');
-  $('rot-pend').hidden = $('pendentes').hidden = !pend.length;
-  $('pendentes').innerHTML = pend.length ? tabela(pend, true) : '';
-  $('todos').innerHTML = tabela(lista.filter(u => u.situacao !== 'pendente'), false);
-  document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => agir(b.closest('tr').dataset.id, b.dataset.a));
+function mostrarSenha(titulo, texto, email, senha) {
+  $('s-tit').textContent = titulo;
+  $('s-txt').innerHTML = texto;
+  $('s-senha').textContent = senha;
+  $('s-copiar').onclick = async () => {
+    const t = `Acesso ao iSafe (${eu.empresa.nome})\nEndereço: ${location.origin}${location.pathname.replace(/[^/]*$/, '')}\nE-mail: ${email}\nSenha provisória: ${senha}\nNo primeiro acesso, o sistema pede para você criar a sua senha.`;
+    try { await navigator.clipboard.writeText(t); toast('Dados de acesso copiados.', 'ok'); } catch (e) { toast('Não foi possível copiar. Selecione a senha e copie.', 'erro'); }
+  };
+  $('dlg-senha').showModal();
 }
 
 async function agir(id, acao) {
   const u = lista.find(x => x.id === id);
-  if (acao === 'excluir') return abrirExclusao(u);
-  const mudanca = { aprovar: { situacao: 'ativo' }, bloquear: { situacao: 'bloqueado' },
+  if (acao === 'remover') return abrirRemocao(u);
+  if (acao === 'senha') {
+    if (!confirm(`Gerar uma nova senha provisória para ${u.nome || u.email}? A senha atual dele deixa de funcionar.`)) return;
+    try {
+      const r = await SST.gerenciarUsuarios({ acao: 'redefinir_senha', empresa_id: eu.empresa.id, perfil_id: u.id });
+      mostrarSenha('Senha redefinida', `Nova senha provisória de <b>${esc(u.nome)}</b> (${esc(u.email)}):`, u.email, r.senha);
+    } catch (e) { toast(traduzErro(e), 'erro', 6000); }
+    return;
+  }
+  const mudanca = { ativar: { situacao: 'ativo' }, bloquear: { situacao: 'bloqueado' },
                     admin: { papel: 'admin' }, padrao: { papel: 'padrao' } }[acao];
   const textos = {
-    bloquear: `Bloquear o acesso de ${u.nome || u.email}? Os relatórios dele continuam guardados.`,
-    admin: `Tornar ${u.nome || u.email} Administrador? Ele vai ver e editar os relatórios de todos.`,
+    bloquear: `Bloquear o acesso de ${u.nome || u.email} a esta empresa? Os relatórios dele continuam guardados.`,
+    admin: `Tornar ${u.nome || u.email} Administrador desta empresa? Ele vai ver e editar os relatórios de todos e gerenciar usuários.`,
     padrao: `Tirar o acesso de Administrador de ${u.nome || u.email}?`
   };
   if (textos[acao] && !confirm(textos[acao])) return;
-  const { error } = await sb.from('perfis').update(mudanca).eq('id', id);
+  const { error } = await sb.from('membros').update(mudanca).eq('perfil_id', id).eq('empresa_id', eu.empresa.id);
   if (error) return toast(traduzErro(error), 'erro');
   Object.assign(u, mudanca);
   toast('Usuário atualizado.', 'ok');
   desenhar();
-  SST.barra(eu, 'usuarios');
 }
 
-function abrirExclusao(u) {
+function abrirNovo() {
+  $('f-novo').reset();
+  $('n-ok').disabled = false;
+  $('n-ok').onclick = async () => {
+    const nome = $('n-nome').value.trim(), email = $('n-email').value.trim(), papel = $('n-papel').value;
+    if (!email) return toast('Informe o e-mail.', 'erro');
+    $('n-ok').disabled = true;
+    try {
+      const r = await SST.gerenciarUsuarios({ acao: 'criar', empresa_id: eu.empresa.id, nome, email, papel });
+      $('dlg-novo').close();
+      if (r.novo) mostrarSenha('Acesso criado', `<b>${esc(r.nome)}</b> (${esc(r.email)}) já pode entrar com a senha provisória:`, r.email, r.senha);
+      else toast(`${r.nome} já tinha login no iSafe e agora também acessa ${eu.empresa.nome}. A senha dele continua a mesma.`, 'ok', 7000);
+      await carregar();
+    } catch (e) { $('n-ok').disabled = false; toast(traduzErro(e), 'erro', 6000); }
+  };
+  $('dlg-novo').showModal();
+  $('n-nome').focus();
+}
+
+function abrirRemocao(u) {
   const dlg = $('dlg-excluir');
   const qtd = u._qtd || 0;
-  $('ex-txt').innerHTML = `Você vai excluir <b>${esc(u.nome || u.email)}</b> (${esc(u.email)}).` +
+  $('ex-txt').innerHTML = `Você vai remover <b>${esc(u.nome || u.email)}</b> (${esc(u.email)}) de <b>${esc(eu.empresa.nome)}</b>.` +
     (qtd ? ` Ele é responsável por <b>${qtd} relatório(s)</b>.` : ' Ele não é responsável por nenhum relatório.');
   $('ex-resp-campo').hidden = !qtd;
   $('ex-resp').innerHTML = lista.filter(x => x.id !== u.id && x.situacao === 'ativo')
     .map(x => `<option value="${x.id}">${esc(x.nome || x.email)}${x.id === eu.id ? ' (eu)' : ''}</option>`).join('');
   $('ex-resp').value = eu.id;
   $('ex-conf').value = ''; $('ex-ok').disabled = true;
-  $('ex-conf').oninput = () => $('ex-ok').disabled = $('ex-conf').value.trim().toUpperCase() !== 'EXCLUIR';
+  $('ex-conf').oninput = () => $('ex-ok').disabled = $('ex-conf').value.trim().toUpperCase() !== 'REMOVER';
   $('ex-ok').onclick = async () => {
-    $('ex-ok').disabled = true; $('ex-ok').textContent = 'Excluindo…';
+    $('ex-ok').disabled = true; $('ex-ok').textContent = 'Removendo…';
     const { error } = await sb.rpc('excluir_usuario', { alvo: u.id, novo_responsavel: qtd ? $('ex-resp').value : null });
-    $('ex-ok').innerHTML = SST.ic('trash-2') + '<span>Excluir</span>';
+    $('ex-ok').innerHTML = SST.ic('trash-2') + '<span>Remover</span>';
     if (error) { $('ex-ok').disabled = false; return toast(traduzErro(error), 'erro', 6000); }
     dlg.close();
-    if (qtd) { const novo = lista.find(x => x.id === $('ex-resp').value); if (novo) novo._qtd += qtd; }
-    lista = lista.filter(x => x.id !== u.id);
-    desenhar(); SST.barra(eu, 'usuarios');
-    toast(`${u.nome || u.email} foi excluído.` + (qtd ? ` Relatórios passados para ${$('ex-resp').selectedOptions[0].text}.` : ''), 'ok', 5000);
+    toast(`${u.nome || u.email} foi removido desta empresa.` + (qtd ? ` Relatórios passados para ${$('ex-resp').selectedOptions[0].text}.` : ''), 'ok', 5000);
+    await carregar();
   };
   dlg.showModal();
   $('ex-conf').focus();
 }
 
-(async function () {
-  try { eu = await SST.exigirLogin({ admin: true }); } catch (e) { return; }
-  await SST.barra(eu, 'usuarios');
+async function carregar() {
   const [{ data, error }, { data: rels }] = await Promise.all([
-    sb.from('perfis').select('*').order('criado_em', { ascending: false }),
+    sb.from('equipe').select('*').order('nome'),
     sb.from('relatorios').select('responsavel')
   ]);
   if (error) return toast(traduzErro(error), 'erro');
@@ -149,6 +208,14 @@ function abrirExclusao(u) {
   (rels || []).forEach(r => qtd[r.responsavel] = (qtd[r.responsavel] || 0) + 1);
   lista = data.map(u => ({ ...u, _qtd: qtd[u.id] || 0 }));
   desenhar();
+}
+
+(async function () {
+  try { eu = await SST.exigirLogin({ admin: true }); } catch (e) { return; }
+  await SST.barra(eu, 'usuarios');
+  $('sub').textContent = `Usuários de ${eu.empresa.nome}: crie acessos, defina quem é Administrador e bloqueie quem não deve mais entrar.`;
+  $('b-novo').onclick = abrirNovo;
+  await carregar();
 })();
 </script>
 </body>

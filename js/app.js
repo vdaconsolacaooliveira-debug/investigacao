@@ -94,21 +94,46 @@
     const { data } = await sb.auth.getSession();
     return data.session;
   }
+  // Perfil + empresa em que o usuário está trabalhando agora.
+  // perfil.papel e perfil.situacao valem para a empresa atual.
   async function perfilAtual() {
     const s = await sessao();
     if (!s) return null;
-    const { data, error } = await sb.from('perfis').select('*').eq('id', s.user.id).maybeSingle();
+    const { data, error } = await sb.rpc('meu_acesso');
     if (error) throw error;
-    return data;
+    if (!data) return null;
+    const empresa = (data.empresas || []).find(e => e.id === data.empresa_atual) || null;
+    return { ...data, empresa, papel: empresa ? empresa.papel : null, situacao: empresa ? 'ativo' : 'sem_empresa' };
   }
 
-  // Usa nas páginas internas: sem login (ou não aprovado) volta para o início
+  // Usa nas páginas internas: sem login, sem empresa escolhida ou com senha provisória volta para o início
   async function exigirLogin(opcoes = {}) {
     let perfil = null;
     try { perfil = await perfilAtual(); } catch (e) { /* trata abaixo */ }
-    if (!perfil || perfil.situacao !== 'ativo') { location.replace('index.html'); throw new Error('sem login'); }
+    if (!perfil || perfil.trocar_senha || !perfil.empresa) { location.replace('index.html'); throw new Error('sem login'); }
     if (opcoes.admin && perfil.papel !== 'admin') { location.replace('index.html'); throw new Error('sem permissão'); }
+    if (opcoes.gestora && !perfil.super) { location.replace('index.html'); throw new Error('sem permissão'); }
     return perfil;
+  }
+
+  async function escolherEmpresa(id) {
+    const { error } = await sb.rpc('escolher_empresa', { p_id: id });
+    if (error) throw error;
+    _unidades = null;
+  }
+
+  // Chama a função do servidor que cria usuários e redefine senhas
+  async function gerenciarUsuarios(corpo) {
+    const s = await sessao();
+    const r = await fetch(`${cfg.url}/functions/v1/gerenciar-usuarios`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: cfg.chave, Authorization: `Bearer ${s ? s.access_token : ''}` },
+      body: JSON.stringify(corpo)
+    });
+    let dados = {};
+    try { dados = await r.json(); } catch (e) { /* sem corpo */ }
+    if (!r.ok || dados.erro) throw new Error(dados.erro || `Erro ${r.status} no servidor.`);
+    return dados;
   }
 
   async function sair() {
@@ -139,7 +164,9 @@
     const ocultos = { inspecoes: ['inspecoes', 'planoinsp'], extintores: ['extintores'], epi: ['epi', 'esocial'] };
     const esconder = EM_BREVE.flatMap(k => ocultos[k] || [k]);
     secoes.forEach(sc => sc.itens = sc.itens.filter(l => !esconder.includes(l[0])));
-    const link = ([k, href, ic, t]) => `<a href="${href}" class="${k === ativo ? 'ativo' : ''}" data-k="${k}">${window.ic(ic)}<span>${t}</span>${k === 'usuarios' ? '<span class="badge" id="badge-pend" hidden></span>' : ''}</a>`;
+    if (perfil.super) secoes.push({ t: 'Gestão iSafe', itens: [['empresas', 'empresas.html', 'building-2', 'Empresas']] });
+    const link = ([k, href, ic, t]) => `<a href="${href}" class="${k === ativo ? 'ativo' : ''}" data-k="${k}">${window.ic(ic)}<span>${t}</span></a>`;
+    const varias = perfil.super || (perfil.empresas || []).length > 1;
     el.innerHTML = `
       <div class="lat-topo">
         <button class="lat-abrir" type="button" aria-label="Abrir menu">${window.ic('menu')}</button>
@@ -148,12 +175,16 @@
           <span><b>iSafe</b><small>Gestão de SST</small></span>
         </a>
       </div>
+      <div class="lat-empresa" title="Empresa em que você está trabalhando">
+        ${window.ic('building-2')}<span>${esc(perfil.empresa ? perfil.empresa.nome : '')}</span>
+        ${varias ? `<a href="index.html?empresa=1" title="Trocar de empresa">${window.ic('repeat-2')}<span>Trocar</span></a>` : ''}
+      </div>
       <nav>${secoes.filter(sc => sc.itens.length).map(sc => `${sc.t ? `<div class="lat-secao">${sc.t}</div>` : ''}${sc.itens.map(link).join('')}`).join('')}</nav>
       <div class="usuario">
         <div class="avatar" title="${esc(perfil.email)}">${esc(iniciais(perfil.nome || perfil.email))}</div>
         <div class="nome-bloco">
           <div>${esc(perfil.nome || perfil.email)}</div>
-          <div class="papel">${admin ? 'Administrador' : 'Usuário padrão'}</div>
+          <div class="papel">${perfil.super ? 'Gestora iSafe' : admin ? 'Administrador' : 'Usuário padrão'}</div>
         </div>
         <button class="sair" type="button" title="Sair do sistema">${window.ic('log-out')}</button>
       </div>`;
@@ -163,11 +194,8 @@
     }
     el.querySelector('.lat-abrir').onclick = () => document.body.classList.toggle('lat-aberta');
     el.querySelector('button.sair').onclick = sair;
-    if (admin) {
-      const { count } = await sb.from('perfis').select('id', { count: 'exact', head: true }).eq('situacao', 'pendente');
-      const b = document.getElementById('badge-pend');
-      if (b && count) { b.textContent = count; b.hidden = false; }
-    }
+    // nome da empresa nos cabeçalhos de documentos
+    document.querySelectorAll('[data-empresa]').forEach(x => x.textContent = perfil.empresa ? perfil.empresa.nome : '');
   }
 
   // ── Unidades ──────────────────────────────────────────────────────
@@ -318,7 +346,7 @@
 
   // ── Usuários ativos (para o Administrador escolher o responsável) ─
   async function usuariosAtivos() {
-    const { data, error } = await sb.from('perfis').select('id,nome,email,papel').eq('situacao', 'ativo').order('nome');
+    const { data, error } = await sb.from('equipe').select('id,nome,email,papel').eq('situacao', 'ativo').order('nome');
     if (error) throw error;
     return data;
   }
@@ -398,7 +426,7 @@
 
   window.SST = {
     sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param,
-    traduzErro, toast, ic: (n, t) => window.ic(n, t), sessao, perfilAtual, exigirLogin, sair, barra, unidades, preencherUnidades,
+    traduzErro, toast, ic: (n, t) => window.ic(n, t), sessao, perfilAtual, exigirLogin, escolherEmpresa, gerenciarUsuarios, sair, barra, unidades, preencherUnidades,
     siglaDe, tecnicos, seqDe, campoNumero, LISTAS, opcoesListas, garantirOpcao, ETAPAS, opcoesEtapa, etiquetaEtapa, diasDesde, ICONES_GRUPO, iconeGrupo, STATUS_ACAO, hojeISO, situacaoAcao, novoId, opcoesStatus, ajustarConclusao, catalogoIshikawa, usuariosAtivos, seletorResponsavel, comprimirImagem, urlsFotos, lerCampos, escreverCampos, alteracoes
   };
 })();

@@ -119,10 +119,14 @@ async function carregar() {
       sb.from('extintor_eventos').select('*').eq('extintor_id', id).order('data', { ascending: false }).order('criado_em', { ascending: false })
     ]);
     if (a.error) throw a.error;
-    if (!a.data) { e = null; return; }
-    eventos = b.data || [];
-    e = { ...a.data, unidade_nome: (a.data.unidades || {}).nome, ultima_inspecao: (eventos.find(v => v.tipo === 'inspecao') || {}).data };
-  } else {
+    if (a.data) {
+      eventos = b.data || [];
+      e = { ...a.data, unidade_nome: (a.data.unidades || {}).nome, ultima_inspecao: (eventos.find(v => v.tipo === 'inspecao') || {}).data };
+      return;
+    }
+    // extintor de outra empresa: mostra só a consulta pública
+  }
+  {
     const { data, error } = await sb.rpc('extintor_publico', { p_id: id });
     if (error) throw error;
     e = data ? { ...data, unidade_nome: data.unidade } : null;
@@ -136,6 +140,7 @@ async function carregar() {
   if (eu) { $('sst-appbar').hidden = false; $('topo-pub').hidden = true; await SST.barra(eu, 'extintores'); }
   try { await carregar(); } catch (x) { $('conteudo').innerHTML = `<div class="vazio">${esc(traduzErro(x))}</div>`; return; }
   if (!e) { $('conteudo').innerHTML = '<div class="vazio">Extintor não encontrado. A etiqueta pode estar desatualizada.</div>'; return; }
+  if (e.empresa && !$('topo-pub').hidden) $('topo-pub').querySelector('b').textContent = `Controle de extintores · ${e.empresa}`;
   desenhar();
 })();
 </script>

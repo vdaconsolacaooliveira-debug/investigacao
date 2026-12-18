@@ -692,7 +692,7 @@ async function gerarPDF() {
   doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...AZUL);
   doc.text('Relatório de Acompanhamento das Ações', W - M, 15, { align: 'right' });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...CINZA);
-  doc.text(T('Segurança do Trabalho - DB Agronegócios'), W - M, 20.5, { align: 'right' });
+  doc.text(T(`Segurança do Trabalho - ${perfil.empresa.nome}`), W - M, 20.5, { align: 'right' });
   doc.setDrawColor(...AZUL); doc.setLineWidth(0.8); doc.line(M, 27, W - M, 27);
   doc.setFontSize(8.5); doc.setTextColor(60);
   doc.text(T(`Emitido em ${agora} por ${perfil.nome}`), M, 32);

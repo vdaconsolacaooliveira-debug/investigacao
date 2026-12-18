@@ -109,7 +109,7 @@ async function carregar() {
   const [t, u, p, g] = await Promise.all([
     SST.tecnicos(true),
     sb.from('unidades').select('*').order('ordem'),
-    sb.from('perfis').select('id,nome,email,situacao').eq('situacao', 'ativo').order('nome'),
+    sb.from('equipe').select('id,nome,email,situacao').eq('situacao', 'ativo').order('nome'),
     sb.from('gestores').select('*').order('nome')
   ]);
   if (u.error) throw u.error;
