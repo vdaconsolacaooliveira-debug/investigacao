@@ -985,3 +985,8 @@ grant execute on function public.criar_empresa(text, text), public.lista_empresa
   public.escolher_empresa(uuid), public.senha_trocada(), public.pode_gerenciar(uuid),
   public.adicionar_membro(uuid, uuid, text) to authenticated;
 revoke execute on function public.log_membros(), public.proteger_membro() from public, anon, authenticated;
+
+-- ── 12. Trocar unidade de uma NIAT já salva (18/12/2026) ──
+-- Ver migração "trocar_unidade_relatorio" no Supabase: travar_relatorio passa a aceitar a troca
+-- quando sst.trocando_unidade = '1'; public.trocar_unidade_relatorio(p_id, p_unidade) renumera
+-- com o próximo número livre da nova unidade e leva junto o 5 Porquês ligado.

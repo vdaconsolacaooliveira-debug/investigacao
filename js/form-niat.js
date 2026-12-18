@@ -306,7 +306,8 @@ function mostrarNumero() {
     document.getElementById('numero').value = SST.seqDe(registro.numero);
     document.getElementById('numero').placeholder = '';
     document.getElementById('unidade').disabled = true;
-    document.getElementById('unidade').title = 'A unidade faz parte do número e não pode ser trocada depois de salvar.';
+    document.getElementById('unidade').title = 'A unidade faz parte do número. Para corrigir, use "Trocar unidade".';
+    botaoTrocarUnidade();
     atualizarFilho();
     document.title = registro.numero + ' — NIAT';
     // Depois de salvo, a troca de responsável é pela transferência (fica no histórico)
@@ -350,7 +351,7 @@ async function salvar() {
         .insert({ ...linha, tipo: 'niat', unidade: c.unidade, dados, ...(numDigitado ? { numero: numDigitado } : {}) })
         .select('id,numero').single();
       if (error) throw error;
-      registro = data;
+      registro = { ...data, responsavel: linha.responsavel || perfil.id };
       history.replaceState(null, '', `niat.html?id=${data.id}`);
       mostrarNumero();
     }
@@ -422,7 +423,7 @@ async function carregar(id) {
   const { data, error } = await sb.from('relatorios').select('*').eq('id', id).eq('tipo', 'niat').maybeSingle();
   if (error) throw error;
   if (!data) return false;
-  registro = { id: data.id, numero: data.numero };
+  registro = { id: data.id, numero: data.numero, responsavel: data.responsavel };
   const { data: reps } = await sb.from('acoes_replicadas').select('id,acao_id,tecnico_id,tecnico_nome,status,prazo').eq('relatorio_id', data.id);
   replicas = reps || [];
   const d = data.dados || {};
@@ -538,6 +539,52 @@ async function preencherListas() {
       itens.map(o => `<option>${esc(o.texto)}</option>`).join('');
     if (atual && [...sel.options].some(o => o.value === atual)) sel.value = atual;
   });
+}
+
+// ── Trocar a unidade de uma NIAT já salva (renumera; o 5 Porquês acompanha) ──
+function botaoTrocarUnidade() {
+  const sel = document.getElementById('unidade');
+  let b = document.getElementById('b-trocar-un');
+  const pode = perfil.papel === 'admin' || registro.responsavel === perfil.id;
+  if (!pode) { if (b) b.remove(); return; }
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button'; b.id = 'b-trocar-un'; b.className = 'no-print';
+    b.style.cssText = 'margin-top:4px;background:none;border:none;padding:0;color:#1a3a5c;font-size:11px;text-decoration:underline;cursor:pointer';
+    b.textContent = 'Trocar unidade';
+    sel.insertAdjacentElement('afterend', b);
+  }
+  b.onclick = trocarUnidade;
+}
+
+async function trocarUnidade() {
+  if (SST.alteracoes.sujo && !(await salvar())) return;
+  const atual = document.getElementById('unidade').value;
+  const uns = (await SST.unidades()).filter(u => u.sigla !== atual);
+  const dlg = document.createElement('dialog');
+  dlg.className = 'dlg';
+  dlg.innerHTML = `<form method="dialog" style="padding:22px 24px">
+    <h2 style="margin:0 0 6px;color:#1a3a5c;font-size:18px">Trocar unidade</h2>
+    <p style="margin:0 0 12px;font-size:13.5px;line-height:1.5;color:#374151">A <b>${SST.esc(registro.numero)}</b> vai para a unidade escolhida e recebe o próximo número livre dela.
+      ${filho ? `O 5 Porquês ligado (<b>${SST.esc(filho.numero)}</b>) acompanha.` : ''} A troca fica registrada no histórico.</p>
+    <div class="campo"><label>Nova unidade</label><select id="tu-un">${uns.map(u => `<option value="${SST.esc(u.sigla)}">${SST.esc(u.nome)} (${SST.esc(u.sigla)})</option>`).join('')}</select></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" value="cancelar" type="submit">Cancelar</button>
+      <button class="btn primario" id="tu-ok" type="button">Trocar</button>
+    </div></form>`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('#tu-ok').onclick = async () => {
+    const nova = dlg.querySelector('#tu-un').value;
+    dlg.querySelector('#tu-ok').disabled = true;
+    const { data, error } = await sb.rpc('trocar_unidade_relatorio', { p_id: registro.id, p_unidade: nova });
+    if (error) { dlg.querySelector('#tu-ok').disabled = false; return toast(traduzErro(error), 'erro', 6000); }
+    dlg.close();
+    toast(`Unidade trocada. Novo número: ${data}.`, 'ok', 5000);
+    SST.alteracoes.sujo = false;
+    setTimeout(() => location.reload(), 900);
+  };
+  dlg.showModal();
 }
 
 // ── Início ────────────────────────────────────────────────────────
