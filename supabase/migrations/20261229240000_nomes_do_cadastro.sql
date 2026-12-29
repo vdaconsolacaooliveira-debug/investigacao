@@ -111,6 +111,18 @@ begin
   end if;
 end $do$;
 
+-- O número só é refeito quando a data da ocorrência muda de fato. Antes, qualquer gravação de um relatório cujo ano
+-- não batia com a data tentava trocar o número e falhava se ele já existisse.
+do $do$
+declare a text := pg_get_functiondef('public.travar_relatorio()'::regprocedure); b text;
+begin
+  if position('new.data_ocorrencia is distinct from old.data_ocorrencia' in a) = 0 then
+    b := replace(a, 'if new.data_ocorrencia is not null and extract', 'if new.data_ocorrencia is not null and new.data_ocorrencia is distinct from old.data_ocorrencia and extract');
+    if a = b then raise exception 'travar_relatorio mudou; confira a migração'; end if;
+    execute b;
+  end if;
+end $do$;
+
 -- Correção do nome em Usuários
 create or replace function public.corrigir_nome_usuario(p_perfil uuid, p_nome text) returns text
 language plpgsql security definer set search_path = public as $f$
