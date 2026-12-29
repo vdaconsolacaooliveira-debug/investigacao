@@ -62,6 +62,7 @@
 <script src="js/config.js?v=20261229"></script>
 <script src="js/app.js?v=20261229d"></script>
 <script src="js/modulos.js?v=20261229"></script>
+<script src="js/checklist.js?v=20261229e"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
@@ -81,9 +82,7 @@ async function carregar() {
 }
 const unNome = s => (unidades.find(u => u.sigla === s) || {}).nome || s;
 function contar(i) {
-  const ch = i.itens.filter(x => (x.tipo || 'check') === 'check');
-  const c = ch.filter(x => x.res === 'C').length, nc = i.itens.filter(x => x.res === 'NC').length, ncCh = ch.filter(x => x.res === 'NC').length;
-  return { c, nc, total: ch.length, resp: ch.filter(x => x.res).length, pct: c + ncCh ? Math.round(100 * c / (c + ncCh)) : null, el: i.itens.filter(x => x.tipo === 'elogio').length };
+  return CHECK.contar(i.itens);
 }
 function acoes() {
   return insps.flatMap(i => i.itens.filter(x => x.res === 'NC' && x.acao && (x.acao.oque || x.acao.gestor_id)).map(x => {
@@ -98,7 +97,7 @@ function desenharLista() {
   const l = insps.filter(i => (!un || i.unidade === un) && (!nr || i.nr === nr) && (!sit || i.situacao === sit) && termos.every(t => MOD.norm([i.numero, i.nr, i.titulo, i.local].join(' ')).includes(t)));
   const mes = SST.hojeISO().slice(0, 7), acs = acoes();
   const doMes = insps.filter(i => i.data.startsWith(mes));
-  const tot = insps.map(contar), somaC = tot.reduce((a, x) => a + x.c, 0), somaNc = insps.reduce((a, i) => a + i.itens.filter(x => (x.tipo || 'check') === 'check' && x.res === 'NC').length, 0);
+  const tot = insps.map(contar), somaC = tot.reduce((a, x) => a + x.c, 0), somaNc = tot.reduce((a, x) => a + x.ncConf, 0);
   const k = (v, r, s, cls = '') => `<div class="sst-card kpi-m ${cls}"><div class="v">${v}</div><div class="r">${r}</div><div class="s">${s}</div></div>`;
   $('kpis').innerHTML = k(doMes.length, 'Inspeções no mês', `${insps.length} no total`) +
     k(somaC + somaNc ? Math.round(100 * somaC / (somaC + somaNc)) + '%' : '—', 'Conformidade geral', `${somaC} conformes · ${somaNc} não conformes`) +
@@ -107,7 +106,7 @@ function desenharLista() {
   $('l-tabela').innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Nº</th><th>Inspeção</th><th>Unidade / local</th><th>Data</th><th>Resultado</th><th>Ações</th><th>Situação</th></tr></thead><tbody>
     ${l.map(i => { const c = contar(i), ai = acs.filter(a => a.insp.id === i.id), ab = ai.filter(a => ['pendente', 'andamento', 'atrasada'].includes(a.sit)).length; return `<tr data-i="${i.id}">
       <td class="num">${esc(i.numero)}</td><td><b>${esc(i.nr)}</b> — ${esc(i.titulo)}</td><td>${esc(unNome(i.unidade))}<span class="sub">${esc(i.local || '')}</span></td><td>${SST.dataBR(i.data)}</td>
-      <td>${c.pct === null ? '<span class="sub">não iniciada</span>' : `<b>${c.pct}%</b> conforme<span class="sub">${c.c} C · ${c.nc} NC${c.el ? ` · ${c.el} destaque(s)` : ''}</span>`}</td>
+      <td>${c.pct === null ? (c.resp ? `<b>${c.resp}/${c.total}</b> respondidos${c.nc ? `<span class="sub">${c.nc} NC</span>` : ''}` : '<span class="sub">não iniciada</span>') : `<b>${c.pct}%</b> conforme<span class="sub">${c.c} C · ${c.nc} NC${c.el ? ` · ${c.el} destaque(s)` : ''}</span>`}</td>
       <td>${ai.length ? `${ab} aberta(s)${ai.some(a => a.sit === 'atrasada') ? ' <span class="marca-st ruim">atrasada</span>' : ''}<span class="sub">${ai.length} no total</span>` : '—'}</td>
       <td>${i.situacao === 'finalizada' ? '<span class="marca-st ok">finalizada</span>' : `<span class="marca-st aviso">em andamento</span><span class="sub">${c.resp}/${c.total} itens</span>`}</td></tr>`; }).join('')}</tbody></table>`
     : '<div class="vazio-p">Nenhuma inspeção ainda. Clique em "Nova inspeção".</div>';
@@ -172,7 +171,7 @@ async function nova() {
     ] });
   if (!v) return;
   const m = modelos.find(x => x.id === v.modelo);
-  const itens = itensModelo.filter(i => i.modelo_id === m.id).map(i => ({ id: SST.novoId(), item_id: i.id, tipo: 'check', texto: i.texto, res: '', obs: '', fotos: [] }));
+  const itens = itensModelo.filter(i => i.modelo_id === m.id).map(CHECK.doModelo);
   const { data, error } = await sb.from('inspecoes').insert({ unidade: v.unidade, modelo_id: m.id, nr: m.nr, titulo: m.titulo, data: v.data, local: v.local, itens }).select('id').single();
   if (error) return toast(traduzErro(error), 'erro');
   location.href = 'inspecao.html?id=' + data.id;
