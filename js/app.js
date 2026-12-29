@@ -123,7 +123,7 @@
     return { ...data, empresa, papel: empresa ? empresa.papel : null, comite: !!empresa && (empresa.papel === 'admin' || empresa.comite), gestor: !!empresa && empresa.gestor, situacao: empresa ? 'ativo' : 'sem_empresa' };
   }
 
-  const PAGINAS_GESTOR = ['comite', 'acoes-gestao', 'relatorio-gestao', 'inspecao'];
+  const PAGINAS_GESTOR = ['comite', 'acoes-gestao', 'relatorio-gestao', 'inspecao', 'reuniao'];
   // Usa nas páginas internas: sem login, sem empresa escolhida ou com senha provisória volta para o início
   async function exigirLogin(opcoes = {}) {
     let perfil = null;

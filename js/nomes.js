@@ -116,5 +116,19 @@ window.NOMES = (function () {
     desenhar(partes(valor).map(n => L[k].find(x => norm(x) === norm(n)) || n));
   }
   const ler = el => el.dataset.nomes || '';
-  return { carregar, preparar, por, campo, ler, partes, parecido, problema, incluir, novoGestor, norm, limpo, get listas() { return L; } };
+  // Seletor de gestor dentro de uma janela, com "+ Cadastrar nome novo…": cadastra e já deixa escolhido em todos os seletores abertos
+  function gestorNaJanela(lista) {
+    function aoCadastrar(d) {
+      d.addEventListener('focusin', e => { if (e.target.matches('select')) e.target.dataset.antes = e.target.value; });
+      d.addEventListener('change', async e => {
+        const s = e.target; if (!s.matches('select') || s.value !== '+') return;
+        s.value = s.dataset.antes && s.dataset.antes !== '+' ? s.dataset.antes : '';
+        const g = await novoGestor(lista()); if (!g) return;
+        d.querySelectorAll('select').forEach(x => { const m = [...x.options].find(o => o.value === '+'); if (m) m.before(new Option(g.nome, g.id)); });
+        s.value = g.id; s.dataset.antes = g.id;
+      });
+    }
+    return { NOVO: [['+', '+ Cadastrar nome novo…']], aoCadastrar };
+  }
+  return { carregar, preparar, por, campo, ler, partes, parecido, problema, incluir, novoGestor, gestorNaJanela, norm, limpo, get listas() { return L; } };
 })();

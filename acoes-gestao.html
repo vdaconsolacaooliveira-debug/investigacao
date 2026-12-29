@@ -7,7 +7,7 @@
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229m">
 <link rel="stylesheet" href="css/painel-acoes.css?v=20261229k">
-<link rel="stylesheet" href="css/modulos.css?v=20261229i">
+<link rel="stylesheet" href="css/modulos.css?v=20261229r">
 <style>
   .lig { border-bottom: 1px solid #eef0f3; padding: 9px 2px; display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 6px 12px; align-items: center; font-size: 13px; }
   .lig small { display: block; font-size: 11.5px; color: var(--cinza); margin-top: 2px; }
@@ -98,29 +98,18 @@
 <script src="js/vendor/jspdf.plugin.autotable.min.js"></script>
 <script src="js/icones.js?v=20261229q"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229q"></script>
+<script src="js/app.js?v=20261229r"></script>
 <script src="js/modulos.js?v=20261229p"></script>
 <script src="js/funcionarios.js?v=20261229p"></script>
-<script src="js/nomes.js?v=20261229p"></script>
+<script src="js/nomes.js?v=20261229r"></script>
 <script src="js/acoes.js?v=20261229k"></script>
-<script src="js/painel-acoes.js?v=20261229k"></script>
+<script src="js/painel-acoes.js?v=20261229r"></script>
 <script>
 // Ações dos gestores. A lista vem do banco (acoes_gestao), que lê cada ação de onde ela mora.
 let gestores = [], podeCriar = false;
 const gAtivos = atual => gestores.filter(g => g.ativo || g.id === atual).map(g => [g.id, g.nome + (g.cargo ? ' · ' + g.cargo : '')]);
 
-const NOVO = [['+', '+ Cadastrar nome novo…']];
-// "+ Cadastrar nome novo…" dentro de uma janela: cadastra e já deixa escolhido em todos os seletores abertos
-function aoCadastrar(d) {
-  d.addEventListener('focusin', e => { if (e.target.matches('select')) e.target.dataset.antes = e.target.value; });
-  d.addEventListener('change', async e => {
-    const s = e.target; if (!s.matches('select') || s.value !== '+') return;
-    s.value = s.dataset.antes && s.dataset.antes !== '+' ? s.dataset.antes : '';
-    const g = await NOMES.novoGestor(gestores); if (!g) return;
-    d.querySelectorAll('select').forEach(x => { const m = [...x.options].find(o => o.value === '+'); if (m) m.before(new Option(g.nome, g.id)); });
-    s.value = g.id; s.dataset.antes = g.id;
-  });
-}
+const { NOVO, aoCadastrar } = NOMES.gestorNaJanela(() => gestores);
 
 async function janelaAcao(a) {
   const v = await MOD.janela({ titulo: a ? 'Editar ação do Comitê' : 'Nova ação do Comitê', botao: a ? 'Salvar' : 'Criar ação',

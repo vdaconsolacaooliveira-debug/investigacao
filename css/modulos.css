@@ -108,3 +108,8 @@ table.tabela tbody tr.sem-clique { cursor: default; }
 .bib-l { display: flex; gap: 10px; align-items: flex-start; padding: 7px 4px; border-bottom: 1px solid #eef0f3; font-size: 13px; cursor: pointer; }
 .bib-l input { margin-top: 2px; accent-color: var(--azul); }
 .bib-l small { display: block; font-size: 11.5px; color: var(--cinza); }
+
+/* Presença na reunião do Comitê */
+.presentes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 6px 14px; }
+.presentes label { display: flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.presentes input { width: auto; accent-color: var(--azul); }

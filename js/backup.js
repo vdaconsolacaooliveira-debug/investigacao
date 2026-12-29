@@ -4,7 +4,7 @@ window.BACKUP = (function () {
   // tabela → coluna(s) de ordenação (as leituras são em páginas de 1000 linhas)
   const TABELAS = {
     relatorios: 'id', acoes_replicadas: 'id', inspecoes: 'id', auditoria: 'id', unidades: 'sigla', tecnicos: 'id',
-    tecnico_unidades: 'tecnico_id,unidade', gestores: 'id', acoes_comite: 'id', acoes_gestor: 'relatorio_id,chave', checklist_modelos: 'id', checklist_itens: 'id',
+    tecnico_unidades: 'tecnico_id,unidade', gestores: 'id', acoes_comite: 'id', comite_reunioes: 'id', comite_assuntos: 'id', acoes_gestor: 'relatorio_id,chave', checklist_modelos: 'id', checklist_itens: 'id',
     ishikawa_grupos: 'id', ishikawa_itens: 'id', opcoes_lista: 'id', extintores: 'id', extintor_eventos: 'id',
     colaboradores: 'id', empregadores: 'codigo', colaborador_ctps: 'colaborador_id', funcoes: 'id', funcao_riscos: 'id', funcao_epis: 'funcao_id,epi_id', epis: 'id', epi_movimentos: 'id',
     entregas_epi: 'id', devolucoes_epi: 'id', configuracao: 'chave', equipe: 'id'

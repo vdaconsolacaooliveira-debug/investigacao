@@ -1,13 +1,13 @@
 /* =====================================================================
    Editor de checklists: criar, editar, ordenar, desativar e incluir da biblioteca.
-   Usado em Configurações (todos os grupos) e no Comitê de Segurança (só os dele).
+   Usado em Configurações. O Comitê de Segurança não usa checklist: trabalha com reuniões.
    A página precisa de #checklists, #ck-novo e #ck-bib; só o Administrador grava.
    ===================================================================== */
 window.EDITORCK = (function () {
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
-const GRUPOS = [['nr', 'Inspeções de NR'], ['incendio', 'Instrumentos de combate a incêndio'], ['comite', 'Comitê de Segurança']];
-const PADRAO_NR = { incendio: 'Combate a incêndio', comite: 'Comitê' };
+const GRUPOS = [['nr', 'Inspeções de NR'], ['incendio', 'Instrumentos de combate a incêndio']];
+const PADRAO_NR = { incendio: 'Combate a incêndio' };
 let grupos = GRUPOS, aoMudar = null;
 const doGrupo = m => grupos.some(g => g[0] === m.grupo);
 let ckModelos = [], ckItens = [];

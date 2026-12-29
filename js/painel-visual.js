@@ -98,7 +98,7 @@ function desenharBloco(b) {
   barras(b + '-quem', pes.slice(0, MAX), DEVE, 'Ninguém está devendo.', x => { const m = Math.max(0, ...x.l.map(diasAtraso)); return `${plural(x.l.length, 'ação em aberto', 'ações em aberto')}${m ? `\nMaior atraso: ${plural(m, 'dia', 'dias')}` : ''}`; });
   mais(b + '-quem', pes.length - MAX, 'pessoa', 'pessoas', B.rel({ sit: 'abertas' }));
   // O quê
-  const gd = {}; ab.forEach(a => { const solta = a.tipo === 'comite', k = solta ? 'comite' : a.rid;
+  const gd = {}; ab.forEach(a => { const solta = a.tipo === 'comite' && !a.link, k = solta ? 'comite' : a.tipo === 'comite' ? a.link : a.rid;
     (gd[k] = gd[k] || { rot: solta ? 'Ações do Comitê' : a.tipo === 'rep' ? (RELS_INV[a.rid] || a).numero : a.numero, nome: solta ? 'Criadas pelo Comitê de Segurança' : `${a.numero} · ${a.uns_nome.join(', ')}`, l: [],
       href: () => solta || !a.link ? B.rel({ origem: a.area, sit: 'abertas' }) : a.link }).l.push(a); });
   const ds = Object.values(gd).sort(urgente);
