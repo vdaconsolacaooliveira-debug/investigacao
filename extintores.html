@@ -81,7 +81,7 @@
 <script src="js/vendor/qrcode.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229i"></script>
+<script src="js/app.js?v=20261229k"></script>
 <script src="js/modulos.js?v=20261229i"></script>
 <script src="js/checklist.js?v=20261229e"></script>
 <script src="js/inspecoes.js?v=20261229i"></script>
@@ -287,11 +287,11 @@ async function lerQR() {
   $('f-unidade').insertAdjacentHTML('beforeend', unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join(''));
   $('i-unidade').insertAdjacentHTML('beforeend', unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join(''));
   $('i-tipo').insertAdjacentHTML('beforeend', [...new Set([...modelos.map(m => m.titulo), ...insps.map(i => i.titulo)])].map(t => `<option>${esc(t)}</option>`).join(''));
-  ['i-busca', 'i-unidade', 'i-tipo', 'i-sit'].forEach(id => $(id).addEventListener(id === 'i-busca' ? 'input' : 'change', desenharInspecoes));
+  const guardar = SST.filtrosNaURL({ ibusca: 'i-busca', iunidade: 'i-unidade', itipo: 'i-tipo', isit: 'i-sit', unidade: 'f-unidade', busca: 'busca', sit: 'f-sit' });
+  ['i-busca', 'i-unidade', 'i-tipo', 'i-sit'].forEach(id => $(id).addEventListener(id === 'i-busca' ? 'input' : 'change', () => { guardar(); desenharInspecoes(); }));
   // links antigos para o cadastro de extintores continuam abrindo o cadastro
-  if (SST.param('unidade') || SST.param('editar')) location.hash = 'extintores';
-  if (SST.param('unidade')) $('f-unidade').value = SST.param('unidade');
-  ['busca', 'f-unidade', 'f-sit'].forEach(id => $(id).addEventListener(id === 'busca' ? 'input' : 'change', desenhar));
+  if (!location.hash && (SST.param('unidade') || SST.param('editar'))) location.hash = 'extintores';
+  ['busca', 'f-unidade', 'f-sit'].forEach(id => $(id).addEventListener(id === 'busca' ? 'input' : 'change', () => { guardar(); desenhar(); }));
   $('b-novo').onclick = () => editar(); $('b-lote').onclick = lote; $('b-etq').onclick = () => imprimirEtiquetas(); $('b-ler').onclick = lerQR;
   $('b-csv').onclick = () => MOD.csv(`extintores-${SST.hojeISO()}.csv`, ['Código', 'Unidade', 'Local', 'Tipo', 'Capacidade', 'Recarga', 'Validade', 'Teste hidrostático', 'Situação'],
     filtrados().map(e => [e.codigo, unNome(e.unidade), e.local, e.tipo, e.capacidade, MOD.mesAno(e.recarga), MOD.mesAno(e.validade), e.teste_hidro ? e.teste_hidro.slice(0, 4) : '', situacao(e).txt]));
@@ -299,12 +299,14 @@ async function lerQR() {
   desenhar(); desenharInspecoes();
   MOD.abas($('abas'));
   const insp = exts.find(x => x.id === SST.param('inspecionar'));
+  const ed = SST.param('editar');
+  SST.naURL({ inspecionar: null, editar: null });   // ao voltar para cá, a janela não abre de novo
   if (insp) {
     const m = modelos.find(x => x.codigo === 'INC-EXT');
     if (m) inspecionar(m, { unidade: insp.unidade, local: [insp.codigo, insp.local].filter(Boolean).join(' — ') });
     else toast('O checklist de extintor ainda não está ativo em Configurações.', 'erro', 6000);
   }
-  const ed = SST.param('editar'); if (ed) { const e = exts.find(x => x.id === ed); if (e) editar(e); }
+  if (ed) { const e = exts.find(x => x.id === ed); if (e) editar(e); }
 })();
 </script>
 </body>

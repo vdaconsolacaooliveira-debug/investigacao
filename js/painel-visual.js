@@ -1,6 +1,6 @@
 /* =====================================================================
    Painel de Ações: visão rápida de quem está devendo, o quê e em que etapa.
-   Três blocos (5 Porquês, NIAT e Gestão de Segurança), sem lista de ações: todo gráfico
+   Quatro blocos (5 Porquês, NIAT, Inspeções e Gestão de Segurança), sem lista de ações: todo gráfico
    leva ao documento ou ao Relatório geral já filtrado.
    Usa a carga, a junção de nomes e as contagens de js/painel-acoes.js, por isso os totais
    são os mesmos do Relatório geral de cada área.
@@ -8,7 +8,7 @@
 const DEVE = ['atrasada', 'andamento', 'pendente'];   // o que ainda falta fazer, do mais urgente ao menos
 const COR_ETAPA = { investigacao: '#2a78d6', aguardando: '#eda100', acoes: '#6B3FA0', concluido: '#0ca30c' };
 const MAX = 8;
-let inv = [], ges = [], docs = [], temGestao = false, relogio = null;
+let inv = [], pre = [], ges = [], docs = [], insps = [], temGestao = false, relogio = null;
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const comFiltro = p => { const q = new URLSearchParams(p); ['unidade', 'tecnico'].forEach(k => { if (val('f-' + k)) q.set(k, val('f-' + k)); }); return q.toString(); };
 
@@ -18,6 +18,8 @@ const BLOCOS = {
     rel: p => 'relatorio-geral.html?' + comFiltro({ tipo: '5pq', ...p }) },
   niat: { tipos: ['niat', 'rep'], titulo: 'Investigação: NIAT', sub: 'Ações do plano da NIAT e as replicadas para outros técnicos.', doc: 'niat', icone: 'file-text',
     rel: p => 'relatorio-geral.html?' + comFiltro({ tipo: 'niat,rep', ...p }) },
+  insp: { titulo: 'Prevenção: Inspeções', sub: 'Ações das não conformidades encontradas nas inspeções de NR e de combate a incêndio.', icone: 'clipboard-check',
+    rel: p => 'relatorio-prevencao.html?' + comFiltro(p) },
   gestao: { titulo: 'Gestão de Segurança', sub: 'O que está com os gestores, vindo de investigação, prevenção ou Comitê.', icone: 'users',
     rel: p => 'relatorio-gestao.html?' + comFiltro(p) }
 };
@@ -25,12 +27,15 @@ const BLOCOS = {
 async function carregarTudo() {
   CFG = { area: 'inv' }; await carregar();
   const i = acoes, d = Object.values(RELS).filter(r => r.situacao !== 'cancelado' && (admin || r.responsavel === perfil.id));
+  CFG = { area: 'insp' }; await carregar(); const p = acoes, n = Object.values(RELS).filter(x => x.grupo !== 'comite' && (admin || x.responsavel === perfil.id));
   let g = [];
   if (temGestao) { CFG = { area: 'gestao' }; await carregar(); g = acoes; }
-  inv = i; docs = d; ges = g;
+  inv = i; docs = d; pre = p; insps = n; ges = g;
 }
+// ação que já está num bloco de origem não é contada de novo em Gestão
+const repetidas = () => { const s = new Set(inv.concat(pre).map(chaveDe)); return a => s.has(chaveDe(a)); };
 const passa = a => (!val('f-unidade') || a.uns.includes(val('f-unidade'))) && (!val('f-tecnico') || a.tecnico === val('f-tecnico'));
-const acoesDe = b => (b === 'gestao' ? ges : inv.filter(a => BLOCOS[b].tipos.includes(a.tipo))).filter(passa);
+const acoesDe = b => (b === 'gestao' ? ges : b === 'insp' ? pre : inv.filter(a => BLOCOS[b].tipos.includes(a.tipo))).filter(passa);
 
 // ── Montagem dos blocos ───────────────────────────────────────────
 function montar() {
@@ -42,7 +47,7 @@ function montar() {
       <div class="pv-res" id="res-${b}"></div>
       <div class="pv-grade">${g('quem', 'Quem está devendo', TOQUE ? 'Ações em aberto por pessoa. Toque uma vez para o resumo e outra para abrir.' : 'Ações em aberto por pessoa. Clique na barra para abrir as dela.')}
         ${g('oque', 'O que está devendo', TOQUE ? 'Ações em aberto por documento. Toque uma vez para ler as ações e outra para abrir.' : 'Ações em aberto por documento. Passe o mouse para ler as ações; clique para abrir.')}
-        ${g('etapa', b === 'gestao' ? 'De onde veio e em que etapa' : 'Em que etapa', b === 'gestao' ? 'Situação das ações de cada origem.' : b === 'niat' ? 'Etapa de cada NIAT.' : 'Etapa de cada análise 5 Porquês.')}</div></section>`; }).join('');
+        ${g('etapa', b === 'gestao' ? 'De onde veio e em que etapa' : 'Em que etapa', b === 'gestao' ? 'Situação das ações de cada origem.' : b === 'niat' ? 'Etapa de cada NIAT.' : b === 'insp' ? 'Inspeções em andamento e finalizadas.' : 'Etapa de cada análise 5 Porquês.')}</div></section>`; }).join('');
 }
 
 // ── Desenho ───────────────────────────────────────────────────────
@@ -103,9 +108,29 @@ function desenharBloco(b) {
   if (b === 'gestao') {
     const o = Object.keys(ORIGENS).map(k => ({ rot: ORIGENS[k], l: l.filter(a => a.area === k && a.sit !== 'cancelada'), href: sit => B.rel({ origem: k, sit }) })).filter(x => x.l.length);
     barras('gestao-etapa', o, [...DEVE, 'concluida'], 'Nenhuma ação com gestor.', x => plural(x.l.length, 'ação', 'ações'));
-    const n = l.filter(a => a.area === 'investigacao').length;
-    $('pe-gestao-etapa').textContent = n ? `${n === 1 ? 'A ação de investigação também aparece' : `As ${n} ações de investigação também aparecem`} nos blocos acima. No total do topo, cada ação conta uma vez.` : '';
-  } else etapas(b);
+    const n = l.filter(repetidas()).length;
+    $('pe-gestao-etapa').textContent = n ? `${n === 1 ? '1 destas ações também aparece' : `${n} destas ações também aparecem`} nos blocos acima. No total do topo, cada ação conta uma vez.` : '';
+  } else if (b === 'insp') etapasInspecao(); else etapas(b);
+}
+function etapasInspecao() {
+  const id = 'insp-etapa', u = val('f-unidade'), t = val('f-tecnico'), ar = $('ar-' + id), cv = $(id);
+  const l = insps.filter(r => (!u || r.unidade === u) && (!t || r.responsavel === t));
+  $('pe-' + id).textContent = l.length ? plural(l.length, 'inspeção', 'inspeções') : '';
+  ar.classList.toggle('vazio', !l.length); ar.dataset.vazio = 'Nenhuma inspeção registrada.';
+  if (!l.length) { if (graficos[id]) { graficos[id].destroy(); delete graficos[id]; } ar.style.height = ''; cv.setAttribute('aria-label', ar.dataset.vazio); return; }
+  const gs = Object.keys(GRUPOS).filter(g => g !== 'comite'), sts = [['aberta', 'Em andamento', '#2a78d6'], ['finalizada', 'Finalizada', '#0ca30c']];
+  const n = (g, s) => l.filter(r => r.grupo === g && r.situacao === s).length;
+  ar.style.height = (gs.length * 40 + 66) + 'px';
+  cv.setAttribute('aria-label', gs.map(g => `${GRUPOS[g]}: ${sts.map(([s, r]) => `${n(g, s)} ${r.toLowerCase()}`).join(', ')}`).join('; '));
+  grafico(id, { type: 'bar', data: { labels: gs.map(g => GRUPOS[g]), datasets: sts.map(([s, r, cor]) => ({ label: r, data: gs.map(g => n(g, s)), backgroundColor: cor, borderColor: css('--surface-1'), borderWidth: 2, borderRadius: 4, borderSkipped: false, barThickness: 22 })) }, options: {} });
+  graficos[id].options = { indexAxis: 'y', maintainAspectRatio: false, animation: { duration: 300 }, plugins: { legend: legenda, tooltip },
+    onClick: (e, el) => { if (!el.length) return; const g = gs[el[0].index], s = sts[el[0].datasetIndex][0];
+      // as listas de inspeções não filtram por técnico; com esse filtro, abre o Relatório geral por inspeção
+      location.href = t ? BLOCOS.insp.rel({ modo: 'insp', grupo: g })
+        : g === 'nr' ? 'inspecoes.html?' + new URLSearchParams({ sit: s, ...(u ? { unidade: u } : {}) }) + '#lista' : 'extintores.html?' + new URLSearchParams({ isit: s, ...(u ? { iunidade: u } : {}) }) + '#inspecoes'; },
+    onHover: (e, el) => { e.native.target.style.cursor = el.length ? 'pointer' : 'default'; },
+    scales: { x: { ...eixo(''), stacked: true }, y: { stacked: true, grid: { display: false }, border: { display: false }, ticks: { autoSkip: false } } } };
+  graficos[id].update();
 }
 function etapas(b) {
   const id = b + '-etapa', tipo = BLOCOS[b].doc, u = val('f-unidade'), t = val('f-tecnico');
@@ -126,8 +151,8 @@ function etapas(b) {
 let RELS_INV = {};
 function desenharPainel() {
   RELS_INV = Object.fromEntries(docs.map(r => [r.id, r]));
-  // cada ação conta uma vez: a de investigação que está com gestor já foi contada na investigação
-  const u = [...inv.filter(passa), ...ges.filter(a => passa(a) && a.area !== 'investigacao')], c = contar(u), v7 = u.filter(em7).length;
+  // cada ação conta uma vez: a que está com gestor já foi contada em Investigação ou Prevenção
+  const rep = repetidas(), u = [...inv.concat(pre).filter(passa), ...ges.filter(a => passa(a) && !rep(a))], c = contar(u), v7 = u.filter(em7).length;
   const k = (v, r, s, cls = '') => `<div class="sst-card kpi ${cls}"><div class="v">${v}</div><div class="r">${r}</div><div class="s">${s}</div></div>`;
   $('kpis').innerHTML = k(c.abertas, 'Ações em aberto', `de ${plural(c.validas, 'ação', 'ações')}`) +
     k(c.atrasada, SST.ic('triangle-alert', 13) + ' Atrasadas', 'prazo vencido', c.atrasada ? 'alerta-kpi' : '') +
@@ -147,7 +172,7 @@ const marcarReler = () => { clearTimeout(relogio); relogio = setTimeout(reler, 7
   montar();
   try { unidades = await SST.unidades(); await carregarTudo(); } catch (e) { return toast(traduzErro(e), 'erro', 6000); }
   $('f-unidade').insertAdjacentHTML('beforeend', unidades.map(u => `<option value="${esc(u.sigla)}">${esc(u.nome)}</option>`).join(''));
-  const tecs = {}; inv.concat(ges).forEach(a => { if (a.tecnico) tecs[a.tecnico] = a.tecnico_nome; }); docs.forEach(r => { tecs[r.responsavel] = tecs[r.responsavel] || r.responsavel_nome; });
+  const tecs = {}; inv.concat(pre, ges).forEach(a => { if (a.tecnico) tecs[a.tecnico] = a.tecnico_nome; }); docs.concat(insps).forEach(r => { tecs[r.responsavel] = tecs[r.responsavel] || r.responsavel_nome; });
   $('f-tecnico').insertAdjacentHTML('beforeend', Object.entries(tecs).sort((a, b) => String(a[1]).localeCompare(b[1])).map(([i, n]) => `<option value="${esc(i)}">${esc(n)}</option>`).join(''));
   ['unidade', 'tecnico'].forEach(k => { if (SST.param(k)) $('f-' + k).value = SST.param(k); $('f-' + k).onchange = () => {
     // o filtro fica no endereço: voltar do relatório traz o painel como estava
@@ -155,7 +180,7 @@ const marcarReler = () => { clearTimeout(relogio); relogio = setTimeout(reler, 7
   $('b-limpar').onclick = () => { $('f-unidade').value = ''; $('f-tecnico').value = ''; history.replaceState(null, '', 'acoes-painel.html'); desenharPainel(); };
   desenharPainel();
   const canal = sb.channel('painel-visual');
-  ['relatorios', 'acoes_replicadas', ...(temGestao ? ['inspecoes', 'acoes_comite'] : [])].forEach(t => canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, marcarReler));
+  ['relatorios', 'acoes_replicadas', 'inspecoes', ...(temGestao ? ['acoes_comite'] : [])].forEach(t => canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, marcarReler));
   canal.subscribe(s => marcarVivo(s === 'SUBSCRIBED'));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) marcarReler(); });
   setInterval(() => { if (!document.hidden) reler(); }, 120000);

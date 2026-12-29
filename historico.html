@@ -79,7 +79,7 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229i"></script>
+<script src="js/app.js?v=20261229k"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
@@ -153,12 +153,14 @@ function detalhar(m) {
   return `<li><span class="c">${esc(rot)}:</span> <span class="de">${valor(m.de, m.campo)}</span><span class="seta">→</span><span class="para">${valor(m.para, m.campo)}</span></li>`;
 }
 
+const inspExistem = new Set();
 function onde(r) {
   const tp = TABELAS[r.tabela] || r.tabela;
-  if (r.tabela === 'relatorios' && r.acao !== 'excluiu') {
+  if (r.tabela === 'relatorios' && numeros[r.registro_id]) {   // relatório já excluído não vira link
     const pag = (r.registro || '').startsWith('5PQ') ? 'cincoporques.html' : 'niat.html';
     return `<span class="tp">${tp}</span><a href="${pag}?id=${esc(r.registro_id)}">${esc(r.registro)}</a>`;
   }
+  if (r.tabela === 'inspecoes' && inspExistem.has(r.registro_id)) return `<span class="tp">${tp}</span><a href="inspecao.html?id=${esc(r.registro_id)}">${esc(r.registro)}</a>`;
   return `<span class="tp">${tp}</span>${esc(r.registro || '—')}`;
 }
 
@@ -220,7 +222,8 @@ function exportarCSV() {
   const registro = SST.param('registro');
   let q = sb.from('auditoria').select('*').order('quando', { ascending: false }).limit(2000);
   if (registro) q = q.eq('registro_id', registro);
-  const [{ data, error }, { data: rels }] = await Promise.all([q, sb.from('relatorios').select('id,numero')]);
+  const [{ data, error }, { data: rels }, { data: ins }] = await Promise.all([q, sb.from('relatorios').select('id,numero'), SST.todasLinhas(() => sb.from('inspecoes').select('id'))]);
+  (ins || []).forEach(i => inspExistem.add(i.id));
   if (error) return toast(traduzErro(error), 'erro');
   (rels || []).forEach(r => numeros[r.id] = r.numero);
   todos = data.map(r => ({ ...r, _texto: SST_norm([r.registro, r.usuario_nome, JSON.stringify(r.mudancas)].join(' ')) }));

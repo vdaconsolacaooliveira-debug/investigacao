@@ -410,11 +410,12 @@ async function salvar() {
     registro.numero = atual.numero; mostrarNumero(); sugerirNumero();
     await salvarAcoes5pq();
     await sincronizarReplicas([...dadosFinais.acoes, ...lerAcoes5pq()]);
+    const semGestor = await ACOES.limparGestores({ id: registro.id, tipo: 'niat', dados: dadosFinais });
     desenharFotos();
     marcarLimpo('Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
     const resp = document.getElementById('responsavel');
     const outro = !resp.hidden && resp.value !== perfil.id;
-    toast(`Relatório ${registro.numero} salvo.` + (outro ? ` Responsável: ${resp.selectedOptions[0].text}.` : ''), 'ok', outro ? 5000 : 3500);
+    toast(`Relatório ${registro.numero} salvo.` + (outro ? ` Responsável: ${resp.selectedOptions[0].text}.` : '') + (semGestor ? ' A ação excluída saiu também do plano dos gestores.' : ''), 'ok', outro || semGestor ? 5000 : 3500);
     return true;
   } catch (e) {
     toast('Não foi possível salvar: ' + traduzErro(e), 'erro', 6000);
