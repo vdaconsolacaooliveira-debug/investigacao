@@ -1,18 +1,20 @@
 /* =====================================================================
    Indicadores, gráficos, cobrança, lista, planilha e PDF das ações.
    Usado por: Painel de Ações (todas as áreas), Ações e Relatório geral das
-   investigações. Cada página monta só os blocos que quer mostrar e chama
-   iniciarPainel({ menu, area: 'inv', ... }). Bloco que não existe na página é ignorado.
+   investigações (area 'inv') e da prevenção (area 'insp'). Cada página monta só
+   os blocos que quer mostrar e chama iniciarPainel({ menu, area, ... }). Bloco que não existe na página é ignorado.
    ===================================================================== */
 const { sb, esc, toast, traduzErro, STATUS_ACAO } = SST;
 const $ = id => document.getElementById(id);
 const val = id => $(id) ? $(id).value : '';
 let CFG = {};
-const FILTROS = ['f-quem', 'f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-ano', 'f-classif'];
+const FILTROS = ['f-quem', 'f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-ano', 'f-classif', 'f-grupo', 'f-norma'];
 const css = n => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(n).trim();
 const ORDEM_ST = ['concluida', 'andamento', 'pendente', 'atrasada', 'cancelada'];
 const ABERTAS = ['pendente', 'andamento', 'atrasada'];
-const TIPOS = { niat: 'Definida na NIAT', '5pq': 'Definida no 5 Porquês', rep: 'Replicada', insp: 'Inspeção de NR' };
+const TIPOS = { niat: 'Definida na NIAT', '5pq': 'Definida no 5 Porquês', rep: 'Replicada', insp: 'Inspeção de prevenção' };
+const GRUPOS = { nr: 'Inspeção de NR', incendio: 'Combate a incêndio' };
+const rotuloTipo = a => a.tipo === 'insp' ? GRUPOS[a.grupo] || TIPOS.insp : TIPOS[a.tipo];
 const COR_TIPO = { niat: '#2a78d6', '5pq': '#E07B00', rep: '#6B3FA0', insp: '#0f8a8a' };
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -24,15 +26,16 @@ let perfil, admin, acoes = [], unidades = [], graficos = {}, mudadas = new Set()
 
 // ── Carga dos dados (as três origens de ação) ───────────────────
 async function carregar() {
+  const vazio = Promise.resolve({ data: [] }), soInsp = CFG.area === 'insp';
   const [r1, r2, r3, r4, tecs, pfs] = await Promise.all([
-    sb.from('relatorios').select('id,tipo,numero,unidade,responsavel,classificacao,situacao,situacao_desde,situacao_obs,data_ocorrencia,niat_id,ano,dados'),
-    sb.from('lista_relatorios').select('id,unidade_nome,responsavel_nome,autor,niat_numero'),
-    sb.from('acoes_replicadas').select('*'),
-    CFG.area === 'inv' ? Promise.resolve({ data: [] }) : sb.from('inspecoes').select('id,numero,unidade,nr,titulo,data,responsavel,itens'),
+    soInsp ? vazio : sb.from('relatorios').select('id,tipo,numero,unidade,responsavel,classificacao,situacao,situacao_desde,situacao_obs,data_ocorrencia,niat_id,ano,dados'),
+    soInsp ? vazio : sb.from('lista_relatorios').select('id,unidade_nome,responsavel_nome,autor,niat_numero'),
+    soInsp ? vazio : sb.from('acoes_replicadas').select('*'),
+    CFG.area === 'inv' ? vazio : SST.todasLinhas(() => sb.from('inspecoes').select('id,numero,unidade,nr,titulo,grupo,data,local,situacao,responsavel,itens')),
     SST.tecnicos(true).catch(() => []),
     admin ? SST.usuariosAtivos().catch(() => []) : Promise.resolve([])
   ]);
-  const err = [r1, r2, r3].find(x => x.error); if (err) throw err.error;
+  const err = [r1, r2, r3, r4].find(x => x.error); if (err) throw err.error;
   const nomeRel = Object.fromEntries((r2.data || []).map(l => [l.id, l.responsavel_nome]));
   const nomePerfil = Object.fromEntries(pfs.map(p => [p.id, p.nome]));
   nomePerfil[perfil.id] = perfil.nome;
@@ -69,15 +72,18 @@ async function carregar() {
       origem: 'Replicada da ' + x.origem_numero });
   });
   // 3) Ações das não conformidades das inspeções
-  if (!r4.error) (r4.data || []).forEach(ins => {
+  (r4.data || []).forEach(ins => {
     if (!admin && ins.responsavel !== perfil.id) return;
+    // norma (NR-12) ou, no combate a incêndio, o instrumento (Hidrante, …)
+    const norma = ins.grupo === 'incendio' ? ins.titulo : ins.nr;
+    if (soInsp) RELS[ins.id] = Object.assign(ins, { norma, ano: +ins.data.slice(0, 4), responsavel_nome: nomePerfil[ins.responsavel] || '—', unidade_nome: (unidades.find(u => u.sigla === ins.unidade) || {}).nome || ins.unidade });
     (ins.itens || []).forEach(it => {
       const a = it.acao;
       if (it.res !== 'NC' || !a || !(a.oque || a.gestor_id)) return;
       lista.push({ tipo: 'insp', chave: a.id, insp: ins.id, rid: ins.id, numero: ins.numero, link: 'inspecao.html?id=' + ins.id,
         tecnico: ins.responsavel, tecnico_nome: nomePerfil[ins.responsavel] || '—', uns: [ins.unidade],
         oque: a.oque || it.texto, quem: a.quem || '', prazo: a.prazo || '', status: a.status || 'pendente', concluida_em: a.concluida_em || null,
-        criadaISO: (a.criado_em || '').slice(0, 10) || ins.data, ocorrISO: ins.data, origem: `${ins.nr} — ${it.texto || ''}` });
+        criadaISO: (a.criado_em || '').slice(0, 10) || ins.data, ocorrISO: ins.data, grupo: ins.grupo, norma, nc: it.texto || '', origem: `${norma} — ${it.texto || ''}` });
     });
   });
   lista.forEach(a => {
@@ -128,11 +134,12 @@ function dataBase(a) {
   return { prazo: a.prazoISO, criada: a.criadaISO, ocorrencia: a.ocorrISO, conclusao: a.concluida_em }[val('f-base') || 'prazo'] || null;
 }
 function filtradas(semBusca) {
-  const pq = val('f-quem'), u = val('f-unidade'), t = val('f-tecnico'), tp = val('f-tipo'), s = val('f-sit'), de = val('f-de'), ate = val('f-ate'), ano = val('f-ano'), cl = val('f-classif');
+  const pq = val('f-quem'), u = val('f-unidade'), t = val('f-tecnico'), tp = val('f-tipo'), s = val('f-sit'), de = val('f-de'), ate = val('f-ate'), ano = val('f-ano'), cl = val('f-classif'), gr = val('f-grupo'), nm = val('f-norma');
   const rel = a => RELS[a.rid] || {};
   const termos = semBusca ? [] : norm($('f-busca').value).split(/\s+/).filter(Boolean);
   return acoes.filter(a => (!pq || a.pessoas.some(p => p.k === pq)) && (!u || a.uns.includes(u)) && (!t || a.tecnico === t) && (!tp || a.tipo === tp) &&
     (!ano || String(rel(a).ano) === ano) && (!cl || rel(a).classificacao === cl) &&
+    (!gr || a.grupo === gr) && (!nm || a.norma === nm) &&
     (s === 'abertas' ? ABERTAS.includes(a.sit) : !s || a.sit === s) &&
     ((!de && !ate) || ((d => d && (!de || d >= de) && (!ate || d <= ate))(dataBase(a)))) &&
     termos.every(x => norm([a.oque, a.quem, a.numero, a.p5 ? a.p5.numero : '', a.niat ? a.niat.numero : '', a.tecnico_nome, a.uns_nome.join(' '), a.origem, a.busca].join(' ')).includes(x)));
@@ -183,6 +190,7 @@ const legenda = { position: 'top', align: 'start', labels: { usePointStyle: true
 const eixo = t => ({ grid: { color: css('--grid') }, border: { display: false }, ticks: { precision: 0 }, title: t ? { display: true, text: t, color: '#6b7280', font: { size: 11 } } : undefined });
 // Atualiza o gráfico existente (sem recriar), para a mudança aparecer animada
 function grafico(id, cfg) {
+  if (!$(id)) return;
   const g = graficos[id];
   if (g && g.config.type === cfg.type) {
     g.data.labels = cfg.data.labels;
@@ -205,10 +213,10 @@ function barrasEmpilhadas(id, grupos, onClick) {
     options: { indexAxis: 'y', maintainAspectRatio: false, onClick: (e, el) => el.length && onClick(nomes[el[0].index]),
       onHover: (e, el) => e.native.target.style.cursor = el.length ? 'pointer' : 'default',
       plugins: { legend: legenda, tooltip: { ...tooltip, mode: 'index', callbacks: { footer: it => `Total: ${it.reduce((s, x) => s + x.parsed.x, 0)} ação(ões)` } } },
-      scales: { x: { ...eixo('Ações'), stacked: true }, y: { stacked: true, grid: { display: false }, border: { display: false } } } } });
+      scales: { x: { ...eixo('Ações'), stacked: true }, y: { stacked: true, grid: { display: false }, border: { display: false },
+        ticks: { callback(v) { const n = this.getLabelForValue(v), m = this.chart.width < 480 ? 18 : 60; return n.length > m ? n.slice(0, m - 1) + '…' : n; } } } } } });
 }
 function desenharGraficos(l) {
-  if (!$('g-sit')) return;
   const c = contar(l);
   // 1) Situação (rosca)
   const ks = ORDEM_ST.filter(k => c[k]);
@@ -243,6 +251,9 @@ function desenharGraficos(l) {
   const porUn = {}, siglaUn = {};
   l.forEach(a => a.uns_nome.forEach((n, i) => { (porUn[n] = porUn[n] || []).push(a); siglaUn[n] = a.uns[i] || ''; }));
   barrasEmpilhadas('g-un', porUn, n => { $('f-unidade').value = siglaUn[n] || ''; desenhar(); });
+
+  const porNorma = {}; if ($('g-norma')) l.forEach(a => (porNorma[a.norma] = porNorma[a.norma] || []).push(a));
+  barrasEmpilhadas('g-norma', porNorma, n => { $('f-norma').value = n; desenhar(); });
 
   // 5) Por tipo
   const tipos = Object.keys(TIPOS).filter(t => l.some(a => a.tipo === t));
@@ -360,7 +371,7 @@ function origemHTML(a) {
   const p5 = a.p5 ? `<a class="rel" href="cincoporques.html?id=${a.p5.id}">${esc(a.p5.numero)}</a>` : '';
   let h = '';
   if (a.tipo === 'rep') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">Replicada</span>`;
-  else if (a.tipo === 'insp') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">Inspeção de NR</span>`;
+  else if (a.tipo === 'insp') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">${esc(a.grupo === 'incendio' ? 'Combate a incêndio' : a.norma)}</span>`;
   else if (a.p5) h = `${p5}<br><span class="tipo-t" style="background:#fdeedb;color:#8a4b00">5 Porquês</span>${niat ? `<span class="sub">NIAT: ${niat}</span>` : ''}`;
   else h = `${niat}<br><span class="tipo-t">NIAT</span>${a.filhos && a.filhos.length ? `<span class="sub">5 Porquês: ${a.filhos.map(c => `<a class="rel" href="cincoporques.html?id=${c.id}">${esc(c.numero)}</a>`).join(', ')}</span>` : ''}`;
   return h + `<span class="sub">${esc(a.uns_nome.join(', '))}</span>`;
@@ -377,7 +388,7 @@ function tabelaAcoes(l) {
       return `<tr class="${mudadas.has(k) ? 'flash' : ''}">
         <td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span><br>
           <select class="mudar-st" data-k="${esc(k)}" title="Mudar status">${SST.opcoesStatus(a.status)}</select></td>
-        <td>${esc(a.oque)}${a.p5 && a.p5.causa ? `<span class="sub">Causa (5 Porquês): ${esc(a.p5.causa.slice(0, 140))}${a.p5.causa.length > 140 ? '…' : ''}</span>` : ''}</td>
+        <td>${esc(a.oque)}${a.p5 && a.p5.causa ? `<span class="sub">Causa (5 Porquês): ${esc(a.p5.causa.slice(0, 140))}${a.p5.causa.length > 140 ? '…' : ''}</span>` : ''}${a.nc && a.nc !== a.oque ? `<span class="sub">Não conformidade: ${esc(a.nc)}</span>` : ''}</td>
         <td>${a.pessoas.map(p => esc(p.nome)).join(' / ')}</td>
         <td class="${a.sit === 'atrasada' ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}${dias ? `<span class="dias">${dias} dia(s) de atraso</span>` : ''}</td>
         <td>${origemHTML(a)}</td>
@@ -396,13 +407,18 @@ async function mudarStatus(sel) {
       const { error } = await sb.from('acoes_replicadas').update({ status: novo }).eq('id', a.rep);
       if (error) throw error;
     } else if (a.tipo === 'insp') {
-      const { data, error } = await sb.from('inspecoes').select('itens').eq('id', a.insp).single();
-      if (error) throw error;
-      const it = data.itens.find(x => x.acao && x.acao.id === a.chave);
-      if (!it) throw new Error('Ação não encontrada. Recarregue a página.');
-      it.acao.status = novo; SST.ajustarConclusao(it.acao);
-      const { error: e2 } = await sb.from('inspecoes').update({ itens: data.itens }).eq('id', a.insp);
-      if (e2) throw e2;
+      // só grava se ninguém mexeu na inspeção entre a leitura e a gravação; se mexeu, relê e tenta de novo
+      for (let i = 0, ok = false; !ok; i++) {
+        const { data, error } = await sb.from('inspecoes').select('itens,atualizado_em').eq('id', a.insp).single();
+        if (error) throw error;
+        const it = data.itens.find(x => x.acao && x.acao.id === a.chave);
+        if (!it) throw new Error('Ação não encontrada. Recarregue a página.');
+        it.acao.status = novo; SST.ajustarConclusao(it.acao);
+        const { data: g, error: e2 } = await sb.from('inspecoes').update({ itens: data.itens }).eq('id', a.insp).eq('atualizado_em', data.atualizado_em).select('id');
+        if (e2) throw e2;
+        ok = g.length > 0;
+        if (!ok && i === 2) throw new Error('A inspeção está sendo alterada por outra pessoa. Tente de novo.');
+      }
     } else {
       await ACOES.mudarStatus(a.rid, a.chave, novo);
     }
@@ -420,8 +436,11 @@ function baixarCSV(nome, cab, linhas) {
 }
 function exportarCSV() {
   const l = filtradas();
+  if (CFG.area === 'insp') return baixarCSV(CFG.arquivo, ['Situação', 'Ação', 'Quem', 'Prazo', 'Dias de atraso', 'Concluída em', 'Não conformidade', 'Inspeção', 'Tipo', 'Norma ou instrumento', 'Data da inspeção', 'Unidade', 'Técnico responsável'],
+    l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.pessoas.map(p => p.nome).join(' / '), a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo, diasAtraso(a) || '', a.concluida_em ? SST.dataBR(a.concluida_em) : '', a.nc, a.numero, rotuloTipo(a), a.norma,
+      SST.dataBR(a.ocorrISO), a.uns_nome.join(', '), a.tecnico_nome]));
   const cab = ['Situação', 'Ação', 'Origem', 'Tipo', 'NIAT', '5 Porquês', 'Causa (5 Porquês)', 'Quem', 'Prazo', 'Concluída em', 'Relatório/Inspeção', 'Unidade', 'Técnico responsável'];
-  const linhas = l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.origem, TIPOS[a.tipo], a.niat ? a.niat.numero : '', a.p5 ? a.p5.numero : '', a.p5 ? a.p5.causa : '', a.pessoas.map(p => p.nome).join(' / '), a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo,
+  const linhas = l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.origem, rotuloTipo(a), a.niat ? a.niat.numero : '', a.p5 ? a.p5.numero : '', a.p5 ? a.p5.causa : '', a.pessoas.map(p => p.nome).join(' / '), a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo,
     a.concluida_em ? SST.dataBR(a.concluida_em) : '', a.numero, a.uns_nome.join(', '), a.tecnico_nome]);
   baixarCSV(CFG.arquivo || 'painel-acoes', cab, linhas);
 }
@@ -431,7 +450,7 @@ const CLS_TXT = { grave: 'Acidente grave', leve: 'Acidente leve', incidente_alto
 const limpaPDF = t => String(t ?? '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[•·]/g, '-').replace(/…/g, '...').replace(/[^\x00-\xFF]/g, '').replace(/\s+/g, ' ').trim();
 function textoFiltrosPDF() {
   const p = [];
-  [['f-quem', 'Pessoa'], ['f-unidade', 'Unidade'], ['f-tecnico', 'Técnico'], ['f-tipo', 'Origem'], ['f-sit', 'Situação'], ['f-ano', 'Ano da ocorrência'], ['f-classif', 'Classificação']].forEach(([id, r]) => { const el = $(id); if (el && el.value) p.push(`${r}: ${el.selectedOptions[0].text}`); });
+  [['f-quem', 'Pessoa'], ['f-unidade', 'Unidade'], ['f-tecnico', 'Técnico'], ['f-tipo', 'Origem'], ['f-sit', 'Situação'], ['f-ano', CFG.area === 'insp' ? 'Ano da inspeção' : 'Ano da ocorrência'], ['f-classif', 'Classificação'], ['f-grupo', 'Tipo de inspeção'], ['f-norma', 'Norma ou instrumento']].forEach(([id, r]) => { const el = $(id); if (el && el.value) p.push(`${r}: ${el.selectedOptions[0].text}`); });
   if ($('f-de').value || $('f-ate').value) p.push(`${$('f-base').selectedOptions[0].text}: ${$('f-de').value ? SST.dataBR($('f-de').value) : 'início'} a ${$('f-ate').value ? SST.dataBR($('f-ate').value) : 'hoje'}`);
   if ($('f-busca').value) p.push(`Pesquisa: "${$('f-busca').value}"`);
   return p.length ? p.join('  |  ') : 'Todas as ações (sem filtros)';
@@ -483,9 +502,11 @@ async function gerarPDF() {
   y += 22;
 
   // Origem das ações (linha de texto)
-  const porOrig = Object.keys(TIPOS).map(k => [k, l.filter(a => a.tipo === k).length]).filter(x => x[1]);
+  const porOrig = {}; l.forEach(a => porOrig[rotuloTipo(a)] = (porOrig[rotuloTipo(a)] || 0) + 1);
   doc.setFontSize(8.5); doc.setTextColor(60);
-  doc.text(T('Origem das ações: ' + porOrig.map(([k, n]) => `${TIPOS[k]}: ${n}`).join('  |  ')), M, y); y += 6;
+  if (l.length) { doc.text(T('Origem das ações: ' + Object.entries(porOrig).map(([k, n]) => `${k}: ${n}`).join('  |  ')), M, y); y += 5; }
+  if (CFG.resumoPDF) { const rs = doc.splitTextToSize(T(CFG.resumoPDF()), W - 2 * M); doc.text(rs, M, y); y += rs.length * 4; }
+  y += 3;
 
   const titulo = (t, sub) => {
     if (y > 260) { doc.addPage(); y = 20; }
@@ -531,7 +552,7 @@ async function gerarPDF() {
   y = doc.lastAutoTable.finalY + 9;
 
   // 2) Ações agrupadas pelo relatório de origem
-  titulo(`${++secao}. Ações por relatório de origem`, CFG.area === 'inv' ? 'Cada bloco mostra de qual NIAT ou análise 5 Porquês a ação veio. Blocos com atraso primeiro.' : 'Cada bloco mostra de qual NIAT, análise 5 Porquês ou inspeção a ação veio. Blocos com atraso primeiro.');
+  titulo(`${++secao}. Ações por ${CFG.area === 'insp' ? 'inspeção' : 'relatório'} de origem`, CFG.area === 'insp' ? 'Cada bloco mostra de qual inspeção a ação veio. Blocos com atraso primeiro.' : CFG.area === 'inv' ? 'Cada bloco mostra de qual NIAT ou análise 5 Porquês a ação veio. Blocos com atraso primeiro.' : 'Cada bloco mostra de qual NIAT, análise 5 Porquês ou inspeção a ação veio. Blocos com atraso primeiro.');
   const grupos = {};
   l.forEach(a => { const k = a.niat ? a.niat.id : a.tipo === 'insp' ? 'i:' + a.rid : a.tipo === 'rep' ? a.rid : a.rid; (grupos[k] = grupos[k] || []).push(a); });
   const ordemSit = { atrasada: 0, andamento: 1, pendente: 2, concluida: 3, cancelada: 4 };
@@ -549,7 +570,7 @@ async function gerarPDF() {
       if (filhos.length) filhos.forEach(f => { const cz = g.find(x => x.p5 && x.p5.numero === f.numero); info.push(`Análise 5 Porquês: ${f.numero}${cz && cz.p5.causa ? ' - causa raiz: ' + cz.p5.causa : ''}`); });
       else info.push('Análise 5 Porquês: não realizada');
     } else if (a0.tipo === 'insp') {
-      cab = `${a0.numero}  -  Inspeção ${a0.origem.split(' - ')[0] || ''}  -  ${a0.uns_nome.join(', ')}`;
+      cab = `${a0.numero}  -  ${a0.grupo === 'incendio' ? 'Combate a incêndio: ' : 'Inspeção de '}${a0.norma}  -  ${a0.uns_nome.join(', ')}`;
       info.push(`Data da inspeção: ${a0.ocorrISO ? SST.dataBR(a0.ocorrISO) : '-'}  |  Técnico: ${a0.tecnico_nome}`);
     } else if (a0.tipo === 'rep') {
       cab = `Replicadas da ${a0.numero}`;
@@ -569,16 +590,19 @@ async function gerarPDF() {
     doc.text(linhasInfo, M + 3.5, y + 8.6);
     y += alt;
     doc.autoTable({ startY: y, margin: { left: M, right: M }, styles: estilo, headStyles: { ...cabec, fillColor: [90, 104, 125] },
-      columns: [{ header: 'Situação', dataKey: 'sit' }, { header: 'O que será feito', dataKey: 'o' }, { header: 'Definida em', dataKey: 'd' },
+      columns: [{ header: 'Situação', dataKey: 'sit' }, { header: 'O que será feito', dataKey: 'o' }, { header: CFG.area === 'insp' ? 'Não conformidade' : 'Definida em', dataKey: 'd' },
         { header: 'Quem', dataKey: 'q' }, { header: 'Prazo', dataKey: 'p' }, { header: 'Concluída', dataKey: 'c' }],
-      body: g.map(a => ({ sit: sitTxt(a), o: T(a.oque), d: T(a.tipo === 'insp' ? 'Inspeção - NC: ' + (a.origem.split(' - ').slice(1).join(' - ') || '') : a.tipo === 'rep' ? `Replicada (${a.uns_nome.join(', ')})` : a.p5 ? a.p5.numero : 'NIAT (plano de ação)'),
+      body: g.map(a => ({ sit: sitTxt(a), o: T(a.oque), d: T(a.tipo === 'insp' ? (CFG.area === 'insp' ? '' : 'Inspeção - NC: ') + a.nc : a.tipo === 'rep' ? `Replicada (${a.uns_nome.join(', ')})` : a.p5 ? a.p5.numero : 'NIAT (plano de ação)'),
         q: T(a.pessoas.map(p => p.nome).join(' / ')), p: T(prazoTxt(a)), c: a.concluida_em ? SST.dataBR(a.concluida_em) : '-' })),
       columnStyles: { sit: { cellWidth: 20 }, o: { cellWidth: 'auto' }, d: { cellWidth: 33 }, q: { cellWidth: 27 }, p: { cellWidth: 18 }, c: { cellWidth: 17 } },
       didParseCell: d => corSit(d, g) });
     y = doc.lastAutoTable.finalY + 6;
   });
 
-  if (semAcoes.length) {
+  if (semAcoes.length && CFG.semAcoesPDF) {
+    titulo(`${++secao}. ${CFG.semAcoesPDF.titulo}`);
+    doc.autoTable({ startY: y, margin: { left: M, right: M }, styles: estilo, headStyles: cabec, head: [CFG.semAcoesPDF.cab], body: semAcoes.map(x => CFG.semAcoesPDF.linha(x).map(T)) });
+  } else if (semAcoes.length) {
     titulo(`${++secao}. Investigações sem ações cadastradas`);
     doc.autoTable({ startY: y, margin: { left: M, right: M }, styles: estilo, headStyles: cabec, head: [['Investigação', 'Unidade', 'Ocorrência', 'Classificação', 'Etapa', 'Técnico responsável']],
       body: semAcoes.map(r => [r.numero, r.unidade_nome || r.unidade, SST.dataBR(r.data_ocorrencia) || '-', CLS_TXT[r.classificacao] || '-', (SST.ETAPAS[r.situacao] || SST.ETAPAS.investigacao).rotulo, r.responsavel_nome || '-'].map(T)) });
@@ -632,7 +656,7 @@ function marcarVivo(on) {
 }
 function ouvir() {
   const canal = sb.channel('painel-acoes');
-  ['relatorios', 'acoes_replicadas', ...(CFG.area === 'inv' ? [] : ['inspecoes'])].forEach(t =>
+  [...(CFG.area === 'insp' ? [] : ['relatorios', 'acoes_replicadas']), ...(CFG.area === 'inv' ? [] : ['inspecoes'])].forEach(t =>
     canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, agendar));
   canal.subscribe(st => marcarVivo(st === 'SUBSCRIBED'));
   // Segurança: se a conexão cair, relê ao voltar para a aba e a cada 2 minutos
@@ -655,6 +679,10 @@ async function iniciarPainel(cfg) {
   const tecs = {}; acoes.forEach(a => tecs[a.tecnico] = a.tecnico_nome);
   $('f-tecnico').innerHTML += Object.entries(tecs).sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
   if ($('f-ano')) [...new Set(Object.values(RELS).map(r => r.ano))].filter(Boolean).sort((a, b) => b - a).forEach(a => $('f-ano').insertAdjacentHTML('beforeend', `<option>${a}</option>`));
+  if ($('f-norma')) {
+    const ns = g => [...new Set(Object.values(RELS).filter(r => r.grupo === g).map(r => r.norma))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true })).map(n => `<option>${esc(n)}</option>`).join('');
+    ['nr', 'incendio'].forEach(g => { const o = ns(g); if (o) $('f-norma').insertAdjacentHTML('beforeend', `<optgroup label="${g === 'nr' ? 'Normas' : 'Combate a incêndio'}">${o}</optgroup>`); });
+  }
   opcoesQuem();
   // filtros que chegam pelo link (?unidade=…&sit=atrasada)
   FILTROS.forEach(id => { const v = SST.param(id.slice(2)); if (v && $(id)) $(id).value = v; });

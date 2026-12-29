@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Relatório geral da prevenção — iSafe</title>
+<link rel="icon" href="img/favicon.png?v=2">
+<link rel="stylesheet" href="css/app.css?v=20261229f">
+<link rel="stylesheet" href="css/painel-acoes.css?v=20261229h">
+<style>
+  .cab-lista { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .cab-lista p { margin: 0; font-size: 13px; color: var(--cinza); }
+  .modo { display: inline-flex; border: 1px solid var(--borda); border-radius: 8px; overflow: hidden; background: #fff; }
+  .modo button { border: none; background: none; padding: 8px 14px; font: inherit; font-size: 13px; cursor: pointer; color: var(--cinza); }
+  .modo button.on { background: var(--azul); color: #fff; font-weight: 600; }
+
+  .kpis.k4 { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 1100px) { .kpis.k4 { grid-template-columns: repeat(2, 1fr); } }
+  .inv { margin-bottom: 14px; overflow: hidden; }
+  .inv-cab { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start; padding: 14px 18px 10px; border-bottom: 1px solid #eef0f3; }
+  .inv-cab .num { font-family: Consolas, "Courier New", monospace; font-weight: 700; font-size: 16px; color: var(--azul); text-decoration: none; white-space: nowrap; }
+  .inv-cab .num:hover { text-decoration: underline; }
+  .inv-cab .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: #374151; }
+  .inv-cab .meta span b { color: var(--cinza); font-weight: 600; margin-right: 3px; }
+  .inv-cab .tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 800px) { .inv-cab { grid-template-columns: 1fr; } .inv-cab .tags { justify-content: flex-start; } }
+
+  table.tabela.acoes-t td, table.tabela.acoes-t th { padding: 8px 10px; font-size: 12.5px; vertical-align: top; }
+  table.tabela.acoes-t tbody tr { cursor: default; }
+  .origem { font-size: 11px; color: var(--cinza); display: block; margin-top: 2px; }
+  .origem b { color: #374151; font-weight: 600; }
+  .fonte { display: block; font-size: 10px; color: #9aa5b1; font-style: italic; }
+  .sem-acoes { padding: 12px 18px; font-size: 12.5px; color: #8a6510; background: #fffaf0; }
+  @media print {
+    @page { size: A4 landscape; margin: 11mm; }
+    body.sst-app { background: #fff; }
+    .sst-main.pa { padding: 0; max-width: none; }
+    .filtros, .modo, .ao-vivo, .sst-titulo .btn, .acoes-f { display: none !important; }
+    .graf, .inv { break-inside: avoid; }
+    .inv.grande { break-inside: auto; }
+    .tabela-wrap { overflow: visible; }
+  }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+
+<main class="sst-main pa viz-root">
+  <div class="sst-titulo">
+    <div>
+      <h1>Relatório geral da prevenção</h1>
+      <p id="sub">Indicadores, gráficos e todas as ações das inspeções de NR e de combate a incêndio. A situação pode ser mudada na lista.</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="ao-vivo" id="ao-vivo" title="Atualização automática"><i></i><span>Conectando…</span></span>
+      <button class="btn" id="b-csv" type="button"><i data-ic="file-spreadsheet"></i><span>Exportar planilha</span></button>
+      <button class="btn primario" id="b-pdf" type="button"><i data-ic="file-down"></i><span>Relatório A4 (PDF)</span></button>
+    </div>
+  </div>
+
+  <div class="sst-card filtros pa-f">
+    <label>Unidade<select id="f-unidade"><option value="">Todas</option></select></label>
+    <label id="lb-tecnico">Técnico responsável<select id="f-tecnico"><option value="">Todos</option></select></label>
+    <label>Quem executa<select id="f-quem"><option value="">Todas as pessoas</option></select></label>
+    <label>Tipo de inspeção<select id="f-grupo"><option value="">NR e combate a incêndio</option><option value="nr">Inspeções de NR</option><option value="incendio">Combate a incêndio</option></select></label>
+    <label>Norma ou instrumento<select id="f-norma"><option value="">Todos</option></select></label>
+    <label>Situação<select id="f-sit">
+      <option value="">Todas</option><option value="abertas">Abertas (pendente, em andamento, atrasada)</option>
+      <option value="atrasada">Atrasadas</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option>
+      <option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option></select></label>
+    <label>Ano da inspeção<select id="f-ano"><option value="">Todos</option></select></label>
+    <label>Filtrar data por<select id="f-base">
+      <option value="prazo">Prazo da ação</option><option value="criada">Data de criação da ação</option>
+      <option value="ocorrencia">Data da inspeção</option><option value="conclusao">Data de conclusão</option></select></label>
+    <label>De<input type="date" id="f-de"></label>
+    <label>Até<input type="date" id="f-ate"></label>
+    <div class="linha-btn"><button class="btn pequeno" id="b-limpar" type="button" style="height:36px">Limpar filtros</button></div>
+    <div class="periodos" id="periodos">
+      <button data-p="mes">Este mês</button><button data-p="30">Últimos 30 dias</button><button data-p="90">Últimos 90 dias</button>
+      <button data-p="ano">Este ano</button><button data-p="prox30">Vencem nos próximos 30 dias</button><button data-p="">Todo o período</button>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+  <div class="kpis k4" id="kpis-insp"></div>
+
+  <div class="grade g3">
+    <section class="sst-card graf">
+      <h3>Situação das ações</h3>
+      <p class="sub">Atrasada = prazo vencido e ainda não concluída.</p>
+      <div class="area"><canvas id="g-sit" role="img" aria-label="Ações por situação"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Criadas × concluídas por mês</h3>
+      <p class="sub">Linha: ações abertas acumuladas no fim de cada mês.</p>
+      <div class="area"><canvas id="g-mes" role="img" aria-label="Ações criadas e concluídas por mês"></canvas></div>
+    </section>
+  </div>
+
+  <div class="grade">
+    <section class="sst-card graf" id="bl-tec">
+      <h3>Ações por técnico</h3>
+      <p class="sub">Situação das ações de cada técnico responsável. Clique numa barra para filtrar.</p>
+      <div class="area alta"><canvas id="g-tec" role="img" aria-label="Ações por técnico"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Ações por unidade</h3>
+      <p class="sub">Clique numa barra para filtrar a unidade.</p>
+      <div class="area alta"><canvas id="g-un" role="img" aria-label="Ações por unidade"></canvas></div>
+    </section>
+  </div>
+
+  <div class="grade">
+    <section class="sst-card graf">
+      <h3>Ações por norma ou instrumento</h3>
+      <p class="sub">De onde saíram as não conformidades. Clique numa barra para filtrar.</p>
+      <div class="area alta"><canvas id="g-norma" role="img" aria-label="Ações por norma ou instrumento"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Tempo de atraso</h3>
+      <p class="sub">Ações atrasadas, por dias além do prazo.</p>
+      <div class="area alta"><canvas id="g-atraso" role="img" aria-label="Tempo de atraso"></canvas></div>
+    </section>
+  </div>
+
+  <div class="grade">
+    <section class="sst-card graf">
+      <h3>Inspeções e conformidade por mês</h3>
+      <p class="sub">Barras: inspeções feitas. Linha: % de itens conformes.</p>
+      <div class="area"><canvas id="g-insp" role="img" aria-label="Inspeções e conformidade por mês"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Itens verificados por unidade</h3>
+      <p class="sub">Conformes e não conformes nas inspeções. Clique para filtrar a unidade.</p>
+      <div class="area"><canvas id="g-conf" role="img" aria-label="Itens verificados por unidade"></canvas></div>
+    </section>
+  </div>
+
+  <div class="cab-lista">
+    <p id="resumo"></p>
+    <div class="acoes-f" style="align-items:center">
+      <input id="f-busca" type="search" placeholder="Pesquisar ação, pessoa ou inspeção…">
+      <div class="modo" role="group" aria-label="Forma de exibir">
+        <button type="button" data-modo="lista" class="on">Lista de ações</button>
+        <button type="button" data-modo="insp">Por inspeção</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="sst-card bloco" id="v-lista">
+    <div class="cab">
+      <div><h3>Lista de ações</h3><p class="sub" style="margin:0" id="lista-sub"></p></div>
+          </div>
+    <div class="tabela-wrap" id="t-acoes"></div>
+  </section>
+
+  <div id="v-insp" hidden></div>
+</main>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/chart.umd.min.js"></script>
+<script src="js/vendor/jspdf.umd.min.js"></script>
+<script src="js/vendor/jspdf.plugin.autotable.min.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229h"></script>
+<script src="js/checklist.js?v=20261229e"></script>
+<script src="js/painel-acoes.js?v=20261229h"></script>
+<script>
+// O que é só do Relatório geral da prevenção: números das inspeções e a visão por inspeção.
+// Filtros, indicadores, gráficos das ações, lista e PDF vêm de js/painel-acoes.js.
+let modo = SST.param('modo') === 'insp' ? 'insp' : 'lista';
+const plural = (q, um, v) => `${q} ${q === 1 ? um : v}`;
+const temAcao = x => !!(x.acao && (x.acao.oque || x.acao.gestor_id));
+
+// Inspeções do filtro, com as ações delas. As que não têm ação só entram quando o filtro não é sobre ações.
+function inspecoes(semBusca) {
+  const grupos = {}; filtradas(semBusca).forEach(a => (grupos[a.rid] = grupos[a.rid] || []).push(a));
+  const soAcoes = val('f-quem') || val('f-sit') || ((val('f-de') || val('f-ate')) && val('f-base') !== 'ocorrencia');
+  const termos = semBusca ? [] : norm(val('f-busca')).split(/\s+/).filter(Boolean);
+  const dentro = d => (!val('f-de') || d >= val('f-de')) && (!val('f-ate') || d <= val('f-ate'));
+  return Object.values(RELS).filter(r => grupos[r.id] || (!soAcoes && (!val('f-tecnico') || r.responsavel === val('f-tecnico')) && (!val('f-unidade') || r.unidade === val('f-unidade')) &&
+      (!val('f-ano') || String(r.ano) === val('f-ano')) && (!val('f-grupo') || r.grupo === val('f-grupo')) && (!val('f-norma') || r.norma === val('f-norma')) && dentro(r.data) &&
+      termos.every(t => norm([r.numero, r.nr, r.titulo, r.local, r.unidade_nome, r.responsavel_nome].join(' ')).includes(t))))
+    .map(r => ({ r, c: CHECK.contar(r.itens), acs: grupos[r.id] || [], total: acoes.filter(a => a.rid === r.id).length, semAcao: r.itens.filter(x => x.res === 'NC' && !temAcao(x)) }))
+    .sort((a, b) => b.r.data.localeCompare(a.r.data) || b.r.numero.localeCompare(a.r.numero));
+}
+const soma = l => { const c = l.reduce((s, x) => s + x.c.c, 0), nc = l.reduce((s, x) => s + x.c.ncConf, 0); return { c, nc, pct: c + nc ? Math.round(100 * c / (c + nc)) : null }; };
+const semAcoes = () => inspecoes().flatMap(x => x.semAcao.map(item => ({ r: x.r, item })));
+
+function desenharInspecoes(l) {
+  const s = soma(l), and = l.filter(x => x.r.situacao !== 'finalizada').length, sem = l.reduce((n, x) => n + x.semAcao.length, 0), mes = SST.hojeISO().slice(0, 7);
+  const k = (v, r, t, cls = '') => `<div class="sst-card kpi ${cls}"><div class="v">${v}</div><div class="r">${r}</div><div class="s">${t}</div></div>`;
+  $('kpis-insp').innerHTML = k(l.length, 'Inspeções no filtro', `${l.filter(x => x.r.data.startsWith(mes)).length} neste mês`) +
+    k(and, 'Inspeções em andamento', `${plural(l.length - and, 'finalizada', 'finalizadas')}`) +
+    k(s.pct === null ? '—' : s.pct + '%', 'Conformidade', `${plural(s.c, 'conforme', 'conformes')} · ${plural(s.nc, 'não conforme', 'não conformes')}`) +
+    k(sem, 'Não conformidades sem ação', 'falta definir o que fazer', sem ? 'alerta-kpi' : '');
+
+  const meses = [...new Set(l.map(x => x.r.data.slice(0, 7)))].sort().slice(-24), doMes = m => l.filter(x => x.r.data.startsWith(m));
+  grafico('g-insp', { type: 'bar',
+    data: { labels: meses.length ? meses.map(m => `${MESES[+m.slice(5) - 1]}/${m.slice(2, 4)}`) : ['—'], datasets: [
+      { type: 'line', label: '% conforme', data: meses.map(m => soma(doMes(m)).pct), borderColor: '#0ca30c', backgroundColor: '#0ca30c', borderWidth: 2, pointRadius: 3, tension: .25, spanGaps: true, yAxisID: 'y2', order: 0 },
+      { label: 'Inspeções', data: meses.map(m => doMes(m).length), backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 26, order: 1 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: legenda, tooltip: { ...tooltip, mode: 'index', intersect: false } },
+      scales: { x: { grid: { display: false }, border: { display: false } }, y: { ...eixo('Inspeções'), beginAtZero: true },
+        y2: { position: 'right', min: 0, max: 100, grid: { display: false }, border: { display: false }, ticks: { callback: v => v + '%' } } } } });
+
+  const un = {}; l.forEach(x => { const u = un[x.r.unidade_nome] = un[x.r.unidade_nome] || { sigla: x.r.unidade, l: [] }; u.l.push(x); });
+  const nomes = Object.keys(un).filter(n => { const t = soma(un[n].l); return t.c + t.nc; }).sort((a, b) => soma(un[b].l).nc - soma(un[a].l).nc);
+  const barra = (label, k2, cor) => ({ label, data: nomes.map(n => soma(un[n].l)[k2]), backgroundColor: css(cor), borderColor: css('--surface-1'), borderWidth: 2, borderRadius: 4, borderSkipped: false, maxBarThickness: 26 });
+  grafico('g-conf', { type: 'bar', data: { labels: nomes.length ? nomes : ['Sem itens'], datasets: [barra('Conformes', 'c', '--st-concluida'), barra('Não conformes', 'nc', '--st-atrasada')] },
+    options: { indexAxis: 'y', maintainAspectRatio: false, onHover: (e, el) => e.native.target.style.cursor = el.length ? 'pointer' : 'default',
+      onClick: (e, el, g) => { if (el.length) { const u = unidades.find(x => x.nome === g.data.labels[el[0].index]); if (u) { $('f-unidade').value = u.sigla; desenhar(); } } },
+      plugins: { legend: legenda, tooltip: { ...tooltip, mode: 'index', callbacks: { footer: it => { const t = it.reduce((s2, x) => s2 + x.parsed.x, 0); return t ? `${Math.round(100 * it[0].parsed.x / t)}% conforme` : ''; } } } },
+      scales: { x: { ...eixo('Itens'), stacked: true }, y: { stacked: true, grid: { display: false }, border: { display: false } } } } });
+}
+
+function blocoInspecao({ r, c, acs, total, semAcao }) {
+  return `<section class="sst-card inv ${acs.length > 6 ? 'grande' : ''}">
+    <div class="inv-cab">
+      <a class="num" href="inspecao.html?id=${r.id}">${esc(r.numero)}</a>
+      <div class="meta">
+        <span><b>${r.grupo === 'incendio' ? 'Combate a incêndio' : esc(r.nr)}</b>${esc(r.titulo)}</span>
+        <span><b>Unidade</b>${esc(r.unidade_nome)}</span>
+        ${r.local ? `<span><b>Local</b>${esc(r.local)}</span>` : ''}
+        <span><b>Data</b>${SST.dataBR(r.data)}</span>
+        <span><b>Técnico responsável</b>${esc(r.responsavel_nome)}</span>
+        <span><b>Resultado</b>${c.pct === null ? `${c.resp} de ${c.total} respondidos` : `${c.pct}% conforme`} · ${plural(c.nc, 'não conformidade', 'não conformidades')}</span>
+      </div>
+      <div class="tags">${r.situacao === 'finalizada' ? '<span class="selo ok">Finalizada</span>' : '<span class="selo at">Em andamento</span>'}</div>
+    </div>
+    ${acs.length ? `<div class="tabela-wrap"><table class="tabela acoes-t"><thead><tr>
+        <th style="width:3%">#</th><th style="width:30%">Ação</th><th style="width:30%">Não conformidade</th><th>Quem executa</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>
+      ${acs.map((a, i) => `<tr><td>${i + 1}</td><td>${esc(a.oque)}</td><td>${esc(a.nc)}</td><td>${esc(a.quem) || '<span class="origem">não informado</span>'}</td>
+        <td><span class="${a.sit === 'atrasada' ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}</span>${diasAtraso(a) ? `<span class="dias">${diasAtraso(a)} dia(s) de atraso</span>` : ''}</td>
+        <td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span>${a.concluida_em ? `<span class="origem">em ${SST.dataBR(a.concluida_em)}</span>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>` : total ? '<div class="sem-acoes">Nenhuma ação desta inspeção no filtro atual.</div>' : ''}
+    ${semAcao.length ? `<div class="sem-acoes"><b>${plural(semAcao.length, 'não conformidade', 'não conformidades')} sem ação definida:</b> ${semAcao.map(x => esc(x.texto || 'item sem descrição')).join('; ')}</div>`
+      : !total ? '<div class="sem-acoes" style="color:var(--cinza);background:#fafbfc">Nenhuma não conformidade registrada.</div>' : ''}
+  </section>`;
+}
+function aposDesenhar() {
+  const l = inspecoes(), n = l.reduce((s, x) => s + x.semAcao.length, 0);
+  desenharInspecoes(inspecoes(true));
+  $('resumo').textContent = `No filtro: ${plural(l.filter(x => x.r.grupo === 'nr').length, 'inspeção de NR', 'inspeções de NR')} e ${l.filter(x => x.r.grupo === 'incendio').length} de combate a incêndio${n ? `, com ${plural(n, 'não conformidade', 'não conformidades')} sem ação definida` : ''}.`;
+  $('v-lista').hidden = modo !== 'lista'; $('v-insp').hidden = modo !== 'insp';
+  document.querySelectorAll('.modo button').forEach(b => b.classList.toggle('on', b.dataset.modo === modo));
+  if (modo === 'insp') $('v-insp').innerHTML = l.map(blocoInspecao).join('') || '<div class="sst-card vazio">Nenhuma inspeção no filtro atual.</div>';
+}
+document.querySelectorAll('.modo button').forEach(b => b.onclick = () => { modo = b.dataset.modo; aposDesenhar(); });
+
+function planilha() {
+  const linhas = [];
+  inspecoes().forEach(({ r, c, acs, semAcao }) => {
+    const base = [r.numero, GRUPOS[r.grupo], r.norma, r.titulo, r.unidade_nome, r.local || '', SST.dataBR(r.data), r.situacao === 'finalizada' ? 'Finalizada' : 'Em andamento', c.pct === null ? '' : c.pct + '%', r.responsavel_nome];
+    acs.forEach(a => linhas.push([...base, a.nc, a.oque, a.quem, a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo, STATUS_ACAO[a.sit].rotulo, a.concluida_em ? SST.dataBR(a.concluida_em) : '']));
+    semAcao.forEach(x => linhas.push([...base, x.texto || '', '(sem ação definida)', '', '', '', '']));
+    if (!acs.length && !semAcao.length) linhas.push([...base, '', '', '', '', '', '']);
+  });
+  baixarCSV('relatorio-geral-prevencao', ['Inspeção', 'Tipo', 'Norma ou instrumento', 'Checklist', 'Unidade', 'Local', 'Data', 'Situação da inspeção', 'Conformidade', 'Técnico responsável',
+    'Não conformidade', 'Ação', 'Quem executa', 'Prazo', 'Situação da ação', 'Concluída em'], linhas);
+}
+function resumoPDF() {
+  const l = inspecoes(), s = soma(l);
+  return `Inspeções: ${l.length} (${l.filter(x => x.r.situacao === 'finalizada').length} finalizadas)  |  Conformidade: ${s.pct === null ? '-' : s.pct + '%'} (${s.c} itens conformes, ${s.nc} não conformes)  |  Não conformidades sem ação: ${semAcoes().length}`;
+}
+
+iniciarPainel({ menu: 'geralprev', area: 'insp', arquivo: 'relatorio-geral-prevencao', tituloPDF: 'Relatório Geral da Prevenção', graficosPDF: true,
+  subTecnico: 'As suas inspeções: indicadores, gráficos e todas as ações.', aposDesenhar, semAcoes, resumoPDF, csv: planilha,
+  semAcoesPDF: { titulo: 'Não conformidades sem ação definida', cab: ['Inspeção', 'Norma ou instrumento', 'Unidade', 'Data', 'Não conformidade', 'Técnico responsável'],
+    linha: ({ r, item }) => [r.numero, r.norma, r.unidade_nome, SST.dataBR(r.data), item.texto || '-', r.responsavel_nome] } });
+</script>
+</body>
+</html>

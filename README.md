@@ -15,7 +15,9 @@ Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 P
 | `painel.html` | Painel de acompanhamento: indicadores, gráficos, situação por técnico, por relatório e por executor, lista de ações com status, relatório em PDF |
 | `acoes-investigacoes.html` | Ações das investigações: quem cobrar e lista com mudança de situação (planilha e PDF) |
 | `relatorio-geral.html` | Relatório geral das investigações: indicadores, gráficos, lista de ações com mudança de situação e visão por investigação (planilha e PDF) |
-| `acoes-painel.html` | Painel de Ações: todas as áreas. Usa, como as duas páginas acima, `js/painel-acoes.js` |
+| `acoes-prevencao.html` | Ações da prevenção: quem cobrar, gráficos e lista das ações das inspeções de NR e de combate a incêndio |
+| `relatorio-prevencao.html` | Relatório geral da prevenção: indicadores, gráficos, lista de ações e visão por inspeção (planilha e PDF) |
+| `acoes-painel.html` | Painel de Ações: todas as áreas. Usa, como as quatro páginas acima, `js/painel-acoes.js` |
 | `usuarios.html` | Aprovação e gestão de usuários (só Administrador) |
 | `historico.html` | Histórico de alterações: quem alterou o quê e quando (só Administrador) |
 | `configuracoes.html` | Edição das listas da NIAT (Categoria, Parte do corpo, Tipo de lesão, Tipo de contato) e da lista do Diagrama de Ishikawa (só Administrador) |

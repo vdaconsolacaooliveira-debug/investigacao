@@ -109,7 +109,7 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229g"></script>
+<script src="js/app.js?v=20261229h"></script>
 <script src="js/modulos.js?v=20261229"></script>
 <script src="js/checklist.js?v=20261229e"></script>
 <script>
@@ -291,7 +291,7 @@ async function finalizar() {
   if (v) return toast(v, 'erro', 6000);
   if (semResp && !confirm(`${semResp} item(ns) do checklist sem resposta. Finalizar mesmo assim?`)) return;
   if (!(await salvar(true))) return;
-  if (!(await mudarSituacao('finalizada'))) return; toast('Inspeção finalizada. As ações seguem no plano de ação.', 'ok', 4500); aplicarModo();
+  if (!(await mudarSituacao('finalizada'))) return; toast('Inspeção finalizada. As ações seguem em Prevenção > Ações.', 'ok', 4500); aplicarModo();
 }
 function aplicarModo() {
   const fin = insp.situacao === 'finalizada';
