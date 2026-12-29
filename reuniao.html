@@ -6,7 +6,7 @@
 <title>Reunião do Comitê — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229m">
-<link rel="stylesheet" href="css/modulos.css?v=20261229q">
+<link rel="stylesheet" href="css/modulos.css?v=20261229r">
 <style>
   .sst-main { max-width: 1100px; }
   .dados { display: flex; flex-wrap: wrap; gap: 10px 28px; padding: 14px 18px; margin-bottom: 18px; font-size: 13.5px; }
@@ -29,6 +29,7 @@
   table.tabela.ac td { font-size: 13px; vertical-align: top; overflow-wrap: anywhere; }
   table.tabela.ac select { font: inherit; font-size: 12.5px; padding: 5px 6px; border: 1px solid #cfd5dd; border-radius: 6px; background: #fff; }
   .sem-ac { font-size: 13px; color: var(--cinza); margin: 0; }
+  @media (max-width: 860px) { #conteudo { padding: 0; } }
   @media (max-width: 640px) { .as-corpo { padding-left: 18px; } .as-cab { flex-wrap: wrap; } .as-b { width: 100%; } }
 </style>
 </head>
@@ -49,11 +50,11 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229q"></script>
+<script src="js/app.js?v=20261229r"></script>
 <script src="js/modulos.js?v=20261229p"></script>
 <script src="js/funcionarios.js?v=20261229p"></script>
-<script src="js/nomes.js?v=20261229q"></script>
-<script src="js/reunioes.js?v=20261229q"></script>
+<script src="js/nomes.js?v=20261229r"></script>
+<script src="js/reunioes.js?v=20261229r"></script>
 <script>
 const { sb, esc, toast, traduzErro, ic } = SST;
 const $ = id => document.getElementById(id);
@@ -92,8 +93,8 @@ function desenhar() {
       </div></section>`).join('') || '<div class="sst-card vazio-p">A pauta está vazia. Use “Incluir assunto”.</div>');
 }
 
-async function janelaAssunto(a, foco) {
-  const v = await MOD.janela({ titulo: a ? (foco ? 'Registrar decisão' : 'Editar assunto') : 'Incluir assunto na pauta', botao: a ? 'Salvar' : 'Incluir', valores: a || {},
+async function janelaAssunto(a, foco, digitado) {
+  const v = await MOD.janela({ titulo: a ? (foco ? 'Registrar decisão' : 'Editar assunto') : 'Incluir assunto na pauta', botao: a ? 'Salvar' : 'Incluir', valores: digitado || a || {},
     campos: [
       { k: 'assunto', rot: 'Assunto', ob: true, inteiro: true, attrs: 'maxlength="200"' },
       { k: 'unidade', rot: 'Unidade', tipo: 'select', inteiro: true, op: unOp() },
@@ -104,7 +105,8 @@ async function janelaAssunto(a, foco) {
   if (!v) return;
   const linha = { ...v, unidade: v.unidade || null };
   try {
-    if (a) { if (!await SST.gravarVersao('comite_assuntos', a.id, linha, a.atualizado_em, 'id', () => {})) return; }
+    // outra pessoa salvou antes e a escolha foi voltar: a janela reabre com o que foi digitado
+    if (a) { let sair = false; if (!await SST.gravarVersao('comite_assuntos', a.id, linha, a.atualizado_em, 'id', () => { sair = true; })) return sair ? null : janelaAssunto(a, foco, v); }
     else { const { error } = await sb.from('comite_assuntos').insert({ ...linha, reuniao_id: r.id }); if (error) throw error; }
     toast(a ? 'Assunto salvo.' : 'Assunto incluído na pauta.', 'ok');
   } catch (e) { return erro(e); }
@@ -114,7 +116,7 @@ async function janelaAcao(a, x) {
   const v = await MOD.janela({ titulo: x ? 'Editar ação' : 'Incluir ação', botao: x ? 'Salvar' : 'Incluir ação',
     valores: x ? { ...x, unidade: x.unidade || '' } : { unidade: a.unidade || '' },
     campos: [
-      { k: 'oque', rot: 'O que será feito', tipo: 'textarea', ob: true, inteiro: true, attrs: 'maxlength="500"', dica: 'Quem executa lê este texto, o prazo e a unidade. O assunto e a decisão não aparecem para quem não é do Comitê.' },
+      { k: 'oque', rot: 'O que será feito', tipo: 'textarea', ob: true, inteiro: true, attrs: 'maxlength="500"', dica: 'Quem executa lê este texto, o prazo e a unidade. Se a pessoa não for do Comitê, evite detalhes do caso: o assunto e a decisão ficam só na reunião.' },
       { k: 'gestor_id', rot: 'Quem vai fazer', tipo: 'select', ob: true, op: [['', 'Escolha…'], ...gestores.filter(g => g.ativo || (x && g.id === x.gestor_id)).map(g => [g.id, g.nome + (g.cargo ? ' · ' + g.cargo : '')]), ...NOVO] },
       { k: 'prazo', rot: 'Até quando', tipo: 'date', ob: true },
       { k: 'unidade', rot: 'Unidade', tipo: 'select', inteiro: true, op: unOp() }

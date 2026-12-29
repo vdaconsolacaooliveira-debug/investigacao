@@ -33,11 +33,11 @@ window.REUN = (function () {
   }
 
   // Cria (com a pauta) ou edita a reunião. Devolve o id gravado, ou null
-  async function janelaReuniao(r, lista) {
+  async function janelaReuniao(r, lista, digitado) {
     const pessoas = [...lista.map(m => ({ id: m.id, nome: m.nome || m.email })), ...(r ? r.presentes.filter(p => !lista.some(m => m.id === p.id)) : [])];
     let presentes = [];
     const v = await MOD.janela({ titulo: r ? 'Editar reunião' : 'Nova reunião do Comitê', botao: r ? 'Salvar' : 'Criar reunião',
-      valores: r ? { ...r, hora: (r.hora || '').slice(0, 5) } : { data: SST.hojeISO() },
+      valores: digitado || (r ? { ...r, hora: (r.hora || '').slice(0, 5) } : { data: SST.hojeISO() }),
       campos: [
         { k: 'data', rot: 'Data', tipo: 'date', ob: true },
         { k: 'hora', rot: 'Hora', tipo: 'time' },
@@ -45,12 +45,12 @@ window.REUN = (function () {
         ...(r ? [] : [{ k: 'pauta', rot: 'Pauta: assuntos do dia', tipo: 'textarea', inteiro: true, attrs: 'rows="5"', dica: 'Um assunto por linha. Dá para incluir, completar e mudar a ordem depois.' }]),
         { k: 'convidados', rot: 'Outros participantes', inteiro: true, attrs: 'maxlength="300" placeholder="Quem esteve na reunião e não é membro"' }
       ],
-      html: `<div class="secao-t">Membros presentes</div>${pessoas.length ? `<div class="presentes">${pessoas.map((p, i) => `<label><input type="checkbox" data-p="${i}" ${r && r.presentes.some(x => x.id === p.id) ? 'checked' : ''}> ${esc(p.nome)}</label>`).join('')}</div>` : '<p style="margin:0;font-size:13px;color:var(--cinza)">Nenhum membro indicado. A indicação é feita em Usuários.</p>'}`,
+      html: `<div class="secao-t">Membros presentes</div>${pessoas.length ? `<div class="presentes">${pessoas.map((p, i) => `<label><input type="checkbox" data-p="${i}" ${(digitado || r || { presentes: [] }).presentes.some(x => x.id === p.id) ? 'checked' : ''}> ${esc(p.nome)}</label>`).join('')}</div>` : '<p style="margin:0;font-size:13px;color:var(--cinza)">Nenhum membro indicado. A indicação é feita em Usuários.</p>'}`,
       validar: (_, d) => { presentes = [...d.querySelectorAll('[data-p]:checked')].map(x => pessoas[+x.dataset.p]); return ''; } });
     if (!v) return null;
     const linha = { data: v.data, hora: v.hora || null, local: v.local, convidados: v.convidados, presentes };
     try {
-      if (r) { const g = await SST.gravarVersao('comite_reunioes', r.id, linha, r.atualizado_em, 'id', () => {}); return g && g.id; }
+      if (r) { let sair = false; const g = await SST.gravarVersao('comite_reunioes', r.id, linha, r.atualizado_em, 'id', () => { sair = true; }); return g ? g.id : sair ? null : janelaReuniao(r, lista, { ...v, presentes }); }
       const { data, error } = await sb.from('comite_reunioes').insert(linha).select('id').single(); if (error) throw error;
       const pauta = v.pauta.split('\n').map(t => t.replace(/^\s*(?:[-•*]|\d{1,2}\s*[.)])\s*/, '').trim()).filter(Boolean);
       if (pauta.length) { const p = await sb.from('comite_assuntos').insert(pauta.map((assunto, i) => ({ reuniao_id: data.id, assunto, ordem: i + 1 }))); if (p.error) SST.toast('A reunião foi criada, mas a pauta não foi gravada: ' + SST.traduzErro(p.error), 'erro', 8000); }
