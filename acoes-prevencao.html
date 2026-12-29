@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ações da prevenção — iSafe</title>
+<link rel="icon" href="img/favicon.png?v=2">
+<link rel="stylesheet" href="css/app.css?v=20261229f">
+<link rel="stylesheet" href="css/painel-acoes.css?v=20261229h">
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+
+<main class="sst-main pa viz-root">
+  <div class="sst-titulo">
+    <div>
+      <h1>Ações da prevenção</h1>
+      <p id="sub">Quem precisa corrigir o quê: ações das não conformidades encontradas nas inspeções. Mude a situação aqui e ela muda na inspeção.</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="ao-vivo" id="ao-vivo" title="Atualização automática"><i></i><span>Conectando…</span></span>
+      <button class="btn" id="b-csv" type="button"><i data-ic="file-spreadsheet"></i><span>Exportar planilha</span></button>
+      <button class="btn primario" id="b-pdf" type="button"><i data-ic="file-down"></i><span>Relatório A4 (PDF)</span></button>
+    </div>
+  </div>
+
+  <div class="sst-card filtros pa-f">
+    <label>Unidade<select id="f-unidade"><option value="">Todas</option></select></label>
+    <label id="lb-tecnico">Técnico responsável<select id="f-tecnico"><option value="">Todos</option></select></label>
+    <label>Tipo de inspeção<select id="f-grupo"><option value="">NR e combate a incêndio</option><option value="nr">Inspeções de NR</option><option value="incendio">Combate a incêndio</option></select></label>
+    <label>Norma ou instrumento<select id="f-norma"><option value="">Todos</option></select></label>
+    <label>Situação<select id="f-sit">
+      <option value="">Todas</option><option value="abertas">Abertas (pendente, em andamento, atrasada)</option>
+      <option value="atrasada">Atrasadas</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option>
+      <option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option></select></label>
+    <label>Ano da inspeção<select id="f-ano"><option value="">Todos</option></select></label>
+    <label>Filtrar data por<select id="f-base">
+      <option value="prazo">Prazo da ação</option><option value="criada">Data de criação da ação</option>
+      <option value="ocorrencia">Data da inspeção</option><option value="conclusao">Data de conclusão</option></select></label>
+    <label>De<input type="date" id="f-de"></label>
+    <label>Até<input type="date" id="f-ate"></label>
+    <div class="linha-btn"><button class="btn pequeno" id="b-limpar" type="button" style="height:36px">Limpar filtros</button></div>
+    <div class="periodos" id="periodos">
+      <button data-p="mes">Este mês</button><button data-p="30">Últimos 30 dias</button><button data-p="90">Últimos 90 dias</button>
+      <button data-p="ano">Este ano</button><button data-p="prox30">Vencem nos próximos 30 dias</button><button data-p="">Todo o período</button>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section class="sst-card bloco cobr">
+    <div class="cab">
+      <div><h3>Quem cobrar</h3><p class="sub" style="margin:0">Cada pessoa que tem ação para fazer, da mais devedora para a mais em dia. Clique na pessoa para ver o que ela deve e gerar a mensagem de cobrança.</p></div>
+      <div class="acoes-f"><select id="f-quem" style="font:inherit;font-size:12px;padding:6px 8px;border:1px solid #cfd5dd;border-radius:6px"><option value="">Todas as pessoas</option></select></div>
+    </div>
+    <div class="tabela-wrap" id="t-cobrar"></div>
+  </section>
+
+  <div class="grade g3">
+    <section class="sst-card graf">
+      <h3>Situação das ações</h3>
+      <p class="sub">Atrasada = prazo vencido e ainda não concluída. Clique para filtrar.</p>
+      <div class="area"><canvas id="g-sit" role="img" aria-label="Situação das ações"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Ações por norma ou instrumento</h3>
+      <p class="sub">De onde saíram as não conformidades. Clique numa barra para filtrar.</p>
+      <div class="area"><canvas id="g-norma" role="img" aria-label="Ações por norma ou instrumento"></canvas></div>
+    </section>
+  </div>
+  <div class="grade">
+    <section class="sst-card graf">
+      <h3>Ações por unidade</h3>
+      <p class="sub">Clique numa barra para filtrar a unidade.</p>
+      <div class="area"><canvas id="g-un" role="img" aria-label="Ações por unidade"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Tempo de atraso</h3>
+      <p class="sub">Ações atrasadas, por dias além do prazo.</p>
+      <div class="area"><canvas id="g-atraso" role="img" aria-label="Tempo de atraso"></canvas></div>
+    </section>
+  </div>
+
+  <section class="sst-card bloco">
+    <div class="cab">
+      <div><h3>Lista de ações</h3><p class="sub" style="margin:0" id="lista-sub"></p></div>
+      <div class="acoes-f"><input id="f-busca" type="search" placeholder="Pesquisar ação, pessoa ou inspeção…"></div>
+    </div>
+    <div class="tabela-wrap" id="t-acoes"></div>
+  </section>
+</main>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/chart.umd.min.js"></script>
+<script src="js/vendor/jspdf.umd.min.js"></script>
+<script src="js/vendor/jspdf.plugin.autotable.min.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229h"></script>
+<script src="js/painel-acoes.js?v=20261229h"></script>
+<script>
+iniciarPainel({ menu: 'acoesprev', area: 'insp', arquivo: 'acoes-prevencao', tituloPDF: 'Ações da Prevenção', graficosPDF: true,
+  subTecnico: 'As ações das suas inspeções. Mude a situação aqui e ela muda na inspeção.' });
+</script>
+</body>
+</html>

@@ -7,15 +7,9 @@
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229f">
 <link rel="stylesheet" href="css/modulos.css?v=20261229g">
+<script>if (location.hash === '#plano') location.replace('acoes-prevencao.html');   // endereço antigo do plano de ação</script>
 <style>
   .sst-main { max-width: 1280px; }
-  .por-gestor { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .por-gestor .sst-card { padding: 12px 14px; cursor: pointer; }
-  .por-gestor .sst-card.sel { border-color: var(--azul); box-shadow: 0 0 0 2px rgba(26,58,92,.15); }
-  .por-gestor b { color: var(--azul); }
-  .por-gestor .n { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-  .imp-cab { display: none; }
-  @media print { .imp-cab { display: block; margin-bottom: 10px; font-size: 13px; } .por-gestor { display: none; } table.tabela select { display: none; } }
 </style>
 </head>
 <body class="sst-app">
@@ -23,12 +17,11 @@
 <main class="sst-main">
   <div class="sst-titulo">
     <div><h1>Inspeções de NR</h1><p>Escolha a norma e o checklist dela abre pronto para preencher. Toda não conformidade vira uma ação com responsável e prazo.</p></div>
-    <a class="btn" href="extintores.html"><i data-ic="fire-extinguisher"></i><span>Combate a incêndio</span></a>
+    <a class="btn" href="acoes-prevencao.html?grupo=nr"><i data-ic="list-checks"></i><span>Ações</span></a>
   </div>
   <div class="abas" id="abas">
     <button data-aba="normas"><i data-ic="library"></i>Escolher a norma</button>
     <button data-aba="lista"><i data-ic="clipboard-list"></i>Inspeções feitas</button>
-    <button data-aba="plano"><i data-ic="list-checks"></i>Plano de ação <span class="cont" id="cont-atr" hidden></span></button>
   </div>
   <div id="carregando" class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div>
 
@@ -51,43 +44,25 @@
     <div class="sst-card"><div class="tabela-wrap" id="l-tabela"></div></div>
   </section>
 
-  <section class="aba" id="aba-plano" hidden>
-    <div class="por-gestor" id="por-gestor"></div>
-    <div class="barra-acoes">
-      <input type="search" id="a-busca" placeholder="Buscar ação, item ou inspeção">
-      <select id="a-gestor"><option value="">Todos os responsáveis</option></select>
-      <select id="a-unidade"><option value="">Todas as unidades</option></select>
-      <select id="a-grupo"><option value="">NR e combate a incêndio</option><option value="nr">Só inspeções de NR</option><option value="incendio">Só combate a incêndio</option></select>
-      <select id="a-sit"><option value="abertas">Abertas (pendentes, em andamento, atrasadas)</option><option value="atrasada">Atrasadas</option><option value="concluida">Concluídas</option><option value="">Todas</option></select>
-      <span class="esp"></span>
-      <button class="btn" type="button" id="a-csv"><i data-ic="download"></i><span>Exportar</span></button>
-      <button class="btn" type="button" id="a-imp"><i data-ic="printer"></i><span>Imprimir para cobrar</span></button>
-    </div>
-    <div class="imp-cab" id="imp-cab"></div>
-    <div class="sst-card"><div class="tabela-wrap" id="a-tabela"></div></div>
-  </section>
 </main>
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229g"></script>
+<script src="js/app.js?v=20261229h"></script>
 <script src="js/modulos.js?v=20261229"></script>
 <script src="js/checklist.js?v=20261229e"></script>
 <script src="js/inspecoes.js?v=20261229g"></script>
 <script>
-const { sb, esc, toast, traduzErro } = SST;
+const { esc, traduzErro } = SST;
 const $ = id => document.getElementById(id);
-let eu, todas = [], insps = [], modelos = [], itensModelo = [], gestores = [], unidades = [];
-const COR = { concluida: 'ok', atrasada: 'ruim', andamento: 'info', pendente: 'aviso', cancelada: 'neutro' };
+let eu, insps = [], modelos = [], itensModelo = [], unidades = [];
 
 async function carregar() {
-  const [d, g] = await Promise.all([INSP.carregar(), sb.from('gestores').select('*').order('nome')]);
-  if (g.error) throw g.error;
-  todas = d.insps; insps = todas.filter(i => i.grupo === 'nr'); gestores = g.data; unidades = d.unidades; itensModelo = d.itens;
+  const d = await INSP.carregar();
+  insps = d.insps.filter(i => i.grupo === 'nr'); unidades = d.unidades; itensModelo = d.itens;
   modelos = d.modelos.filter(m => m.grupo === 'nr');
 }
 const unNome = s => (unidades.find(u => u.sigla === s) || {}).nome || s;
-const acoes = () => INSP.acoes(todas);
 
 // Uma norma por cartão; a que tem mais de um checklist pergunta qual ao abrir
 const NOMES = { 'NR-31': 'Trabalho rural', 'NR-13': 'Caldeiras, vasos de pressão e compressores' };
@@ -115,72 +90,20 @@ function desenharLista() {
   INSP.tabela($('l-tabela'), l, unNome, insps.length ? 'Nenhuma inspeção neste filtro.' : 'Nenhuma inspeção ainda. Comece em "Escolher a norma".');
 }
 
-function filtradas() {
-  const termos = MOD.norm($('a-busca').value).split(/\s+/).filter(Boolean), g = $('a-gestor').value, un = $('a-unidade').value, sit = $('a-sit').value, gr = $('a-grupo').value;
-  const ordem = { atrasada: 0, andamento: 1, pendente: 2, concluida: 3, cancelada: 4 };
-  return acoes().filter(a => (!g || a.gestor_id === g) && (!un || a.insp.unidade === un) && (!gr || a.insp.grupo === gr) &&
-      (sit === 'abertas' ? ['pendente', 'andamento', 'atrasada'].includes(a.sit) : !sit || a.sit === sit) &&
-      termos.every(t => MOD.norm([a.oque, a.item.texto, a.insp.numero, a.quem].join(' ')).includes(t)))
-    .sort((a, b) => ordem[a.sit] - ordem[b.sit] || (a.prazo || '9999').localeCompare(b.prazo || '9999'));
-}
-function desenharPlano() {
-  const todasAc = acoes().filter(a => !$('a-grupo').value || a.insp.grupo === $('a-grupo').value), sel = $('a-gestor').value;
-  const grupos = {};
-  todasAc.forEach(a => { const k = a.gestor_id || '-'; (grupos[k] = grupos[k] || { nome: a.quem || 'Sem responsável', l: [] }).l.push(a); });
-  $('por-gestor').innerHTML = Object.entries(grupos).sort((a, b) => b[1].l.filter(x => x.sit === 'atrasada').length - a[1].l.filter(x => x.sit === 'atrasada').length).map(([k, g]) => {
-    const ab = g.l.filter(a => ['pendente', 'andamento', 'atrasada'].includes(a.sit)).length, at = g.l.filter(a => a.sit === 'atrasada').length, co = g.l.filter(a => a.sit === 'concluida').length;
-    return `<div class="sst-card ${sel === k ? 'sel' : ''}" data-g="${k}"><b>${esc(g.nome)}</b><div class="n">
-      ${at ? `<span class="marca-st ruim">${at} atrasada(s)</span>` : ''}<span class="marca-st aviso">${ab} aberta(s)</span><span class="marca-st ok">${co} concluída(s)</span></div></div>`;
-  }).join('');
-  $('por-gestor').querySelectorAll('[data-g]').forEach(c => c.onclick = () => { $('a-gestor').value = $('a-gestor').value === c.dataset.g ? '' : (c.dataset.g === '-' ? '' : c.dataset.g); desenharPlano(); });
-  const l = filtradas(), hoje = SST.hojeISO();
-  const atr = acoes().filter(a => a.sit === 'atrasada').length;
-  $('cont-atr').hidden = !atr; $('cont-atr').textContent = atr;
-  $('a-tabela').innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Situação</th><th style="width:30%">O que precisa ser feito</th><th>Responsável</th><th>Prazo</th><th>Não conformidade</th><th>Inspeção</th></tr></thead><tbody>
-    ${l.map(a => { const dias = a.sit === 'atrasada' && a.prazo ? Math.round((new Date(hoje) - new Date(a.prazo)) / 864e5) : 0; return `<tr class="sem-clique">
-      <td><span class="marca-st ${COR[a.sit]}">${SST.STATUS_ACAO[a.sit].rotulo}</span><br><select class="mudar" data-i="${a.insp.id}" data-a="${a.id}" style="margin-top:4px;font:inherit;font-size:12px;padding:3px 4px;border:1px solid #cfd5dd;border-radius:5px">${SST.opcoesStatus(a.status)}</select></td>
-      <td><b>${esc(a.oque || '—')}</b></td><td>${esc(a.quem || '—')}</td>
-      <td style="${a.sit === 'atrasada' ? 'color:var(--grave);font-weight:700' : ''}">${a.prazo ? SST.dataBR(a.prazo) : '—'}${dias ? `<span class="sub" style="color:var(--grave)">${dias} dia(s) de atraso</span>` : ''}${a.concluida_em ? `<span class="sub">concluída em ${SST.dataBR(a.concluida_em)}</span>` : ''}</td>
-      <td style="font-size:12.5px">${esc(a.item.texto)}</td>
-      <td><a href="inspecao.html?id=${a.insp.id}" class="num" style="text-decoration:none">${esc(a.insp.numero)}</a><span class="sub">${esc(a.insp.nr)} · ${esc(unNome(a.insp.unidade))}</span></td></tr>`; }).join('')}</tbody></table>`
-    : '<div class="vazio-p">Nenhuma ação neste filtro.</div>';
-  document.querySelectorAll('select.mudar').forEach(s => s.onchange = () => mudarStatus(s));
-  const g = gestores.find(x => x.id === $('a-gestor').value);
-  $('imp-cab').innerHTML = `<b style="font-size:16px;color:var(--azul)">Plano de ação das inspeções${g ? ' — ' + esc(g.nome) : ''}</b><br>Emitido em ${SST.dataHoraBR(new Date().toISOString())} por ${esc(eu.nome)} · ${l.length} ação(ões)`;
-}
-async function mudarStatus(sel) {
-  sel.disabled = true;
-  const { data, error } = await sb.from('inspecoes').select('itens').eq('id', sel.dataset.i).single();
-  if (error) { toast(traduzErro(error), 'erro'); return desenharPlano(); }
-  const it = data.itens.find(x => x.acao && x.acao.id === sel.dataset.a);
-  if (!it) { toast('Ação não encontrada. Recarregue a página.', 'erro'); return; }
-  it.acao.status = sel.value; SST.ajustarConclusao(it.acao);
-  const { error: e2 } = await sb.from('inspecoes').update({ itens: data.itens }).eq('id', sel.dataset.i);
-  if (e2) { toast(traduzErro(e2), 'erro'); return desenharPlano(); }
-  todas.find(i => i.id === sel.dataset.i).itens = data.itens;
-  toast(`Ação marcada como "${SST.STATUS_ACAO[sel.value].rotulo}".`, 'ok');
-  desenharPlano(); desenharLista();
-}
-
 (async function () {
   try { eu = await SST.exigirLogin(); } catch (e) { return; }
   await SST.barra(eu, 'inspecoes');
   try { await carregar(); } catch (e) { $('carregando').innerHTML = `<div class="vazio">${esc(traduzErro(e))}</div>`; return; }
   $('carregando').remove();
   const opUn = unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join('');
-  $('l-unidade').insertAdjacentHTML('beforeend', opUn); $('a-unidade').insertAdjacentHTML('beforeend', opUn);
+  $('l-unidade').insertAdjacentHTML('beforeend', opUn);
   $('l-nr').insertAdjacentHTML('beforeend', [...new Set(insps.map(i => i.nr).concat(modelos.map(m => m.nr)))].sort().map(n => `<option>${esc(n)}</option>`).join(''));
-  $('a-gestor').insertAdjacentHTML('beforeend', gestores.map(g => `<option value="${g.id}">${esc(g.nome)}</option>`).join(''));
   ['l-busca', 'l-unidade', 'l-nr', 'l-sit'].forEach(id => $(id).addEventListener(id === 'l-busca' ? 'input' : 'change', desenharLista));
-  ['a-busca', 'a-gestor', 'a-unidade', 'a-grupo', 'a-sit'].forEach(id => $(id).addEventListener(id === 'a-busca' ? 'input' : 'change', desenharPlano));
   $('n-busca').addEventListener('input', desenharNormas);
   $('n-aplic').hidden = !modelos.some(m => m.aplicacao);
   $('n-aplic').querySelectorAll('button').forEach(b => b.onclick = () => { aplic = b.dataset.ap; $('n-aplic').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); desenharNormas(); });
-  $('a-imp').onclick = () => window.print();
-  $('a-csv').onclick = () => MOD.csv(`plano-acao-inspecoes-${SST.hojeISO()}.csv`, ['Situação', 'O que precisa ser feito', 'Responsável', 'Prazo', 'Concluída em', 'Não conformidade', 'Inspeção', 'NR', 'Unidade', 'Data da inspeção'],
-    filtradas().map(a => [SST.STATUS_ACAO[a.sit].rotulo, a.oque, a.quem, SST.dataBR(a.prazo), SST.dataBR(a.concluida_em), a.item.texto, a.insp.numero, a.insp.nr, unNome(a.insp.unidade), SST.dataBR(a.insp.data)]));
-  MOD.abas($('abas'), k => document.querySelectorAll('.sst-lateral nav a').forEach(a => a.classList.toggle('ativo', a.dataset.k === (k === 'plano' ? 'planoinsp' : 'inspecoes'))));
-  desenharNormas(); desenharLista(); desenharPlano();
+  MOD.abas($('abas'));
+  desenharNormas(); desenharLista();
 })();
 </script>
 </body>

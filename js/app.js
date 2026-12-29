@@ -156,13 +156,14 @@
                        ['painel', 'painel.html', 'layout-dashboard', 'Dashboard'], ['painelacoes', 'acoes-painel.html', 'chart-column', 'Painel de Ações']] },
       { t: 'Investigações', itens: [['lista', 'relatorios.html', 'folder-open', 'Relatórios'], ['niat', 'niat.html', 'file-plus-2', 'Nova NIAT'],
                                     ['5pq', 'cincoporques.html', 'list-tree', 'Novo 5 Porquês'], ['acoesinv', 'acoes-investigacoes.html', 'list-checks', 'Ações'], ['geral', 'relatorio-geral.html', 'file-text', 'Relatório geral']] },
-      { t: 'Prevenção', mod: 1, itens: [['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções de NR'], ['planoinsp', 'inspecoes.html#plano', 'list-checks', 'Plano de ação'],
-                                ['extintores', 'extintores.html', 'fire-extinguisher', 'Instrumentos de combate a incêndio'], ['epi', 'epi.html', 'hard-hat', 'EPI']] },
+      { t: 'Prevenção', mod: 1, itens: [['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções de NR'],
+                                ['extintores', 'extintores.html', 'fire-extinguisher', 'Instrumentos de combate a incêndio'], ['epi', 'epi.html', 'hard-hat', 'EPI'],
+                                ['acoesprev', 'acoes-prevencao.html', 'list-checks', 'Ações'], ['geralprev', 'relatorio-prevencao.html', 'file-text', 'Relatório geral']] },
       { t: 'Higiene Ocupacional', mod: 1, itens: [['esocial', 'esocial.html', 'file-spreadsheet', 'eSocial S-2240']] },
       ...(admin ? [{ t: 'Administração', itens: [['usuarios', 'usuarios.html', 'users', 'Usuários'], ['tecnicos', 'tecnicos.html', 'shield-check', 'Técnicos, gestores e unidades'],
                        ['config', 'configuracoes.html', 'settings', 'Configurações'], ['historico', 'historico.html', 'history', 'Histórico']] }] : [])
     ];
-    const ocultos = { inspecoes: ['inspecoes', 'planoinsp'], extintores: ['extintores'], epi: ['epi', 'esocial'] };
+    const ocultos = { inspecoes: ['inspecoes', 'acoesprev', 'geralprev'], extintores: ['extintores'], epi: ['epi', 'esocial'] };
     const esconder = EM_BREVE.flatMap(k => ocultos[k] || [k]);
     secoes.forEach(sc => sc.itens = sc.itens.filter(l => !esconder.includes(l[0])));
     if (perfil.super) secoes.push({ t: 'Gestão iSafe', itens: [['empresas', 'empresas.html', 'building-2', 'Empresas']] });
