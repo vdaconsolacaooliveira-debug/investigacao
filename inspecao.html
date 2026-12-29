@@ -6,7 +6,7 @@
 <title>Inspeção — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229f">
-<link rel="stylesheet" href="css/modulos.css?v=20261229f">
+<link rel="stylesheet" href="css/modulos.css?v=20261229g">
 <style>
   .sst-main { max-width: 1080px; }
   .barra-insp { position: sticky; top: var(--topo, 0px); z-index: 30; background: var(--fundo, #f3f5f8); padding: 10px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -69,6 +69,7 @@
 <header id="sst-appbar"></header>
 <main class="sst-main">
   <div id="carregando" class="carregando" style="min-height:240px"><div><div class="giro"></div>Carregando…</div></div>
+  <a id="voltar" class="sem-impressao" hidden style="display:inline-block;font-size:12.5px;margin-bottom:8px;color:var(--azul)">‹ Inspeções feitas</a>
   <div id="conteudo" hidden>
     <div class="barra-insp">
       <span class="num" id="num"></span>
@@ -106,9 +107,9 @@
   </div>
 </main>
 <script src="js/vendor/supabase.js"></script>
-<script src="js/icones.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229f"></script>
+<script src="js/app.js?v=20261229g"></script>
 <script src="js/modulos.js?v=20261229"></script>
 <script src="js/checklist.js?v=20261229e"></script>
 <script>
@@ -311,14 +312,17 @@ function aplicarModo() {
   ]);
   if (a.error || !a.data) { $('carregando').innerHTML = `<div class="vazio">${a.error ? esc(traduzErro(a.error)) : 'Inspeção não encontrada ou sem permissão.'}<br><br><a class="btn primario" href="inspecoes.html">Voltar</a></div>`; return; }
   insp = a.data; gestores = g.data || [];
+  const inc = insp.grupo === 'incendio', nomeInsp = inc ? insp.titulo : `${insp.nr} — ${insp.titulo}`;
+  document.querySelectorAll('.sst-lateral nav a').forEach(x => x.classList.toggle('ativo', x.dataset.k === (inc ? 'extintores' : 'inspecoes')));
+  $('voltar').href = inc ? 'extintores.html#inspecoes' : 'inspecoes.html#lista'; $('voltar').hidden = false;
   podeEditar = insp.responsavel === eu.id || eu.papel === 'admin';
   const caminhos = insp.itens.flatMap(x => x.fotos || []);
   if (caminhos.length) { const { data } = await sb.storage.from('inspecoes').createSignedUrls(caminhos, 3600); (data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; }); }
   const un = (await SST.unidades()).find(u => u.sigla === insp.unidade) || {};
   document.title = insp.numero + ' — Inspeção';
-  $('f-titulo').value = `${insp.nr} — ${insp.titulo}`; $('f-unidade').value = un.nome || insp.unidade;
+  $('f-titulo').value = nomeInsp; $('f-unidade').value = un.nome || insp.unidade;
   $('f-data').value = insp.data; $('f-local').value = insp.local; $('f-obs').value = insp.observacoes;
-  $('cab-print-sub').textContent = `${insp.numero} · ${insp.nr} — ${insp.titulo} · ${un.nome || insp.unidade} · ${SST.dataBR(insp.data)}${insp.local ? ' · ' + insp.local : ''}`;
+  $('cab-print-sub').textContent = `${insp.numero} · ${nomeInsp} · ${un.nome || insp.unidade} · ${SST.dataBR(insp.data)}${insp.local ? ' · ' + insp.local : ''}`;
   ['f-data', 'f-local', 'f-obs'].forEach(i => $(i).addEventListener('input', marcarSujo));
   $('b-salvar').onclick = () => salvar();
   $('b-transferir').onclick = async () => {
@@ -326,7 +330,7 @@ function aplicarModo() {
     const r = await MOD.transferir([{ id: insp.id, numero: insp.numero, responsavel: insp.responsavel }], 'inspecao');
     if (!r) return;
     insp.responsavel = r.novo;
-    setTimeout(() => { if (eu.papel !== 'admin') location.href = 'inspecoes.html'; else location.reload(); }, 1200);
+    setTimeout(() => { if (eu.papel !== 'admin') location.href = $('voltar').href; else location.reload(); }, 1200);
   };
   $('b-imprimir').onclick = async () => { if (sujo) await salvar(true); window.print(); };
   // na impressão, o texto aparece inteiro e o campo vazio some

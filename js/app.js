@@ -156,8 +156,8 @@
                        ['painel', 'painel.html', 'layout-dashboard', 'Dashboard'], ['painelacoes', 'acoes-painel.html', 'chart-column', 'Painel de Ações']] },
       { t: 'Investigações', itens: [['lista', 'relatorios.html', 'folder-open', 'Relatórios'], ['niat', 'niat.html', 'file-plus-2', 'Nova NIAT'],
                                     ['5pq', 'cincoporques.html', 'list-tree', 'Novo 5 Porquês'], ['acoesinv', 'acoes-investigacoes.html', 'list-checks', 'Ações'], ['geral', 'relatorio-geral.html', 'file-text', 'Relatório geral']] },
-      { t: 'Prevenção', mod: 1, itens: [['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções'], ['planoinsp', 'inspecoes.html#plano', 'list-checks', 'Plano de ação'],
-                                ['extintores', 'extintores.html', 'fire-extinguisher', 'Extintores'], ['epi', 'epi.html', 'hard-hat', 'EPI']] },
+      { t: 'Prevenção', mod: 1, itens: [['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções de NR'], ['planoinsp', 'inspecoes.html#plano', 'list-checks', 'Plano de ação'],
+                                ['extintores', 'extintores.html', 'fire-extinguisher', 'Instrumentos de combate a incêndio'], ['epi', 'epi.html', 'hard-hat', 'EPI']] },
       { t: 'Higiene Ocupacional', mod: 1, itens: [['esocial', 'esocial.html', 'file-spreadsheet', 'eSocial S-2240']] },
       ...(admin ? [{ t: 'Administração', itens: [['usuarios', 'usuarios.html', 'users', 'Usuários'], ['tecnicos', 'tecnicos.html', 'shield-check', 'Técnicos, gestores e unidades'],
                        ['config', 'configuracoes.html', 'settings', 'Configurações'], ['historico', 'historico.html', 'history', 'Histórico']] }] : [])
@@ -197,6 +197,16 @@
     el.querySelector('button.sair').onclick = sair;
     // nome da empresa nos cabeçalhos de documentos
     document.querySelectorAll('[data-empresa]').forEach(x => x.textContent = perfil.empresa ? perfil.empresa.nome : '');
+  }
+
+  // O banco devolve no máximo 1.000 linhas por consulta: busca em partes até acabar
+  async function todasLinhas(consulta) {
+    for (let l = [], i = 0; ; i += 1000) {
+      const { data, error } = await consulta().order('id').range(i, i + 999);
+      if (error) return { error };
+      l = l.concat(data);
+      if (data.length < 1000) return { data: l };
+    }
   }
 
   // ── Unidades ──────────────────────────────────────────────────────
@@ -515,7 +525,7 @@
   if (document.body) ajustarTabelas(); else document.addEventListener('DOMContentLoaded', ajustarTabelas);
 
   window.SST = {
-    gravarVersao, sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param,
+    gravarVersao, todasLinhas, sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param,
     traduzErro, toast, ic: (n, t) => window.ic(n, t), sessao, perfilAtual, exigirLogin, escolherEmpresa, gerenciarUsuarios, sair, barra, unidades, preencherUnidades,
     siglaDe, tecnicos, seqDe, campoNumero, LISTAS, opcoesListas, garantirOpcao, ETAPAS, opcoesEtapa, etiquetaEtapa, diasDesde, ICONES_GRUPO, iconeGrupo, STATUS_ACAO, hojeISO, situacaoAcao, novoId, opcoesStatus, ajustarConclusao, catalogoIshikawa, usuariosAtivos, seletorResponsavel, comprimirImagem, urlsFotos, lerCampos, escreverCampos, alteracoes
   };

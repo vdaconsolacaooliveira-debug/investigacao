@@ -6,7 +6,7 @@
 <title>Configurações — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229f">
-<link rel="stylesheet" href="css/modulos.css?v=20261229f">
+<link rel="stylesheet" href="css/modulos.css?v=20261229g">
 <style>
   .grupos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   @media (max-width: 900px) { .grupos { grid-template-columns: 1fr; } }
@@ -52,6 +52,9 @@
   .secao-cfg p { margin: 3px 0 0; font-size: 12.5px; color: var(--cinza); }
   .grupo-cab .titulo-lista { flex: 1; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; font-size: 13px; padding: 6px 4px; }
   .grupo-cab .qtd { font-size: 11px; opacity: .7; font-weight: normal; text-transform: none; letter-spacing: 0; margin-left: 6px; }
+  .bib-l { display: flex; gap: 10px; align-items: flex-start; padding: 7px 4px; border-bottom: 1px solid #eef0f3; font-size: 13px; cursor: pointer; }
+  .bib-l input { margin-top: 2px; accent-color: var(--azul); }
+  .bib-l small { display: block; font-size: 11.5px; color: var(--cinza); }
 </style>
 </head>
 <body class="sst-app">
@@ -86,7 +89,8 @@
 
   <div class="secao-cfg" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
     <div><h2>Checklists de inspeção</h2><p>Itens verificados em cada inspeção. Cada item pode ter tipo de resposta, foto, seção, referência da norma e ser obrigatório. Mudanças valem para as próximas inspeções; as já feitas não mudam.</p></div>
-    <button class="btn primario" type="button" id="ck-novo">+ Novo checklist</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="ck-bib"><i data-ic="library"></i><span>Biblioteca de checklists</span></button>
+    <button class="btn primario" type="button" id="ck-novo">+ Novo checklist</button></div>
   </div>
   <div id="checklists"><div class="carregando" style="min-height:120px"><div><div class="giro"></div>Carregando…</div></div></div>
 
@@ -97,9 +101,9 @@
 </main>
 
 <script src="js/vendor/supabase.js"></script>
-<script src="js/icones.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229f"></script>
+<script src="js/app.js?v=20261229g"></script>
 <script src="js/vendor/jszip.min.js"></script>
 <script src="js/modulos.js?v=20261229"></script>
 <script src="js/checklist.js?v=20261229e"></script>
@@ -322,7 +326,7 @@ async function acaoLista(b) {
 // ── Checklists de inspeção ────────────────────────────────────────
 let ckModelos = [], ckItens = [];
 async function carregarChecklists() {
-  const [m, i] = await Promise.all([sb.from('checklist_modelos').select('*').order('ordem'), sb.from('checklist_itens').select('*').order('ordem')]);
+  const [m, i] = await Promise.all([sb.from('checklist_modelos').select('*').order('ordem'), SST.todasLinhas(() => sb.from('checklist_itens').select('*').order('ordem'))]);
   if (m.error || i.error) throw (m.error || i.error);
   ckModelos = m.data; ckItens = i.data; desenharChecklists();
 }
@@ -372,7 +376,8 @@ async function janelaItem(its, it) {
 }
 function desenharChecklists() {
   const el = document.getElementById('checklists');
-  el.innerHTML = ckModelos.map(m => {
+  const GRUPOS = [['nr', 'Inspeções de NR'], ['incendio', 'Instrumentos de combate a incêndio']];
+  el.innerHTML = GRUPOS.map(([g, nome]) => { const ms = ckModelos.filter(m => m.grupo === g).sort((a, b) => b.ativo - a.ativo || a.ordem - b.ordem); return ms.length ? `<div class="secao-t">${nome} <span style="font-weight:400;text-transform:none;letter-spacing:0">· ${ms.filter(m => m.ativo).length} ativo(s)</span></div>` + ms.map(m => {
     const its = ckItens.filter(i => i.modelo_id === m.id && i.ativo);
     return `<details class="sst-card" data-m="${m.id}" style="margin-bottom:10px;${m.ativo ? '' : 'opacity:.55'}">
       <summary style="padding:12px 16px;cursor:pointer;display:flex;gap:10px;align-items:center"><b style="color:var(--azul)">${esc(m.nr)}</b><span style="flex:1">${esc(m.titulo)}</span><span style="font-size:12px;color:var(--cinza)">${its.length} itens${m.ativo ? '' : ' · desativado'}</span></summary>
@@ -396,7 +401,7 @@ function desenharChecklists() {
         <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><input data-novo placeholder="Novo item de conformidade (C, NC, NA)" style="flex:1;min-width:200px;padding:7px 9px;border:1px solid #cfd5dd;border-radius:6px;font:inherit;font-size:13px"><button class="btn pequeno" data-op="add">Incluir</button>
           <button class="btn pequeno" data-op="completo">${SST.ic('plus', 13)}<span>Outro tipo de item</span></button></div>
       </div></details>`;
-  }).join('') || '<div class="sst-card vazio-p">Nenhum checklist.</div>';
+  }).join('') : ''; }).join('') || '<div class="sst-card vazio-p">Nenhum checklist. Inclua da biblioteca ou crie um novo.</div>';
   el.querySelectorAll('details').forEach(d => {
     const m = ckModelos.find(x => x.id === d.dataset.m);
     d.querySelectorAll('[data-c]').forEach(inp => inp.onchange = async () => {
@@ -448,12 +453,58 @@ function desenharChecklists() {
   });
 }
 document.getElementById('ck-novo').onclick = async () => {
-  const nr = prompt('NR do novo checklist (ex.: NR-35):'); if (!nr || !nr.trim()) return;
-  const titulo = prompt('Título (ex.: Trabalho em altura):'); if (!titulo || !titulo.trim()) return;
-  const { data, error } = await sb.from('checklist_modelos').insert({ nr: nr.trim().toUpperCase(), titulo: titulo.trim(), ordem: ckModelos.length }).select().single();
+  const v = await MOD.janela({ titulo: 'Novo checklist', botao: 'Criar', valores: { grupo: 'nr' },
+    campos: [
+      { k: 'grupo', rot: 'Onde aparece', tipo: 'select', op: [['nr', 'Inspeções de NR'], ['incendio', 'Combate a incêndio']] },
+      { k: 'nr', rot: 'Norma', dica: 'Ex.: NR-35. Em combate a incêndio, pode ficar em branco.' },
+      { k: 'titulo', rot: 'Título', ob: true, inteiro: true, attrs: 'placeholder="Ex.: Trabalho em altura" maxlength="120"' }
+    ],
+    validar: o => o.grupo === 'nr' && !o.nr && 'Preencha a norma (ex.: NR-35).' });
+  if (!v) return;
+  const { data, error } = await sb.from('checklist_modelos').insert({ grupo: v.grupo, nr: v.nr.toUpperCase() || 'Combate a incêndio', titulo: v.titulo, ordem: ckModelos.length ? Math.max(...ckModelos.map(m => m.ordem)) + 1 : 0 }).select().single();
   if (error) return toast(traduzErro(error), 'erro');
   ckModelos.push(data); desenharChecklists(); const d = document.querySelector(`details[data-m="${data.id}"]`); d.open = true; d.querySelector('[data-novo]').focus();
 };
+// ── Biblioteca: checklists prontos (dados/checklists-padrao.json) ──
+async function biblioteca() {
+  let bib;
+  try { const r = await fetch('dados/checklists-padrao.json?v=20261229g'); if (!r.ok) throw new Error(r.status); bib = await r.json(); }
+  catch (e) { return toast('Não foi possível abrir a biblioteca de checklists.', 'erro'); }
+  const tem = new Set(ckModelos.map(m => m.codigo).filter(Boolean));
+  const faltam = bib.filter(c => !tem.has(c.codigo)), nrs = new Set(faltam.map(c => c.nr));
+  if (!faltam.length) return toast('Todos os checklists da biblioteca já foram incluídos.', 'ok');
+  const antigos = ckModelos.filter(m => m.ativo && !m.codigo && nrs.has(m.nr));
+  const linha = (attr, t, sub, on) => `<label class="bib-l"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><span>${t}<small>${sub}</small></span></label>`;
+  const bloco = (nome, l) => l.length ? `<div class="secao-t">${nome}</div>${l.map(c => linha(`data-bib="${c.codigo}"`, `${c.grupo === 'nr' ? `<b>${esc(c.nr)}</b> — ` : ''}${esc(c.titulo)}`, `${c.itens.length} itens${c.conferir ? ` · ${c.conferir} com número de norma a conferir` : ''}`, true)).join('')}` : '';
+  let marcados = [], desativar = [];
+  const ok = await MOD.janela({ titulo: 'Biblioteca de checklists', largo: true, botao: 'Incluir marcados', campos: [],
+    html: `<p style="margin:0 0 8px;font-size:13px">Marque o que entra na plataforma. Depois de incluído, cada checklist pode ser editado aqui em Configurações.</p>
+      <button type="button" class="btn pequeno" id="bib-todos">Desmarcar todos</button>
+      ${bloco('Inspeções de NR', faltam.filter(c => c.grupo === 'nr'))}${bloco('Instrumentos de combate a incêndio', faltam.filter(c => c.grupo === 'incendio'))}
+      ${antigos.length ? `<div class="secao-t">Desativar os checklists atuais das mesmas normas</div><p style="margin:0 0 4px;font-size:12.5px;color:var(--cinza)">Evita dois checklists para a mesma norma. Nada é apagado: dá para reativar, e as inspeções feitas não mudam.</p>${antigos.map(m => linha(`data-ant="${m.id}"`, `<b>${esc(m.nr)}</b> — ${esc(m.titulo)}`, `${ckItens.filter(i => i.modelo_id === m.id && i.ativo).length} itens`, true)).join('')}` : ''}`,
+    aoAbrir: d => { const b = d.querySelector('#bib-todos'); b.onclick = () => { const l = [...d.querySelectorAll('[data-bib]')], on = !l.some(x => x.checked); l.forEach(x => x.checked = on); b.textContent = on ? 'Desmarcar todos' : 'Marcar todos'; }; },
+    validar: (_, d) => { marcados = [...d.querySelectorAll('[data-bib]:checked')].map(x => x.dataset.bib); desativar = [...d.querySelectorAll('[data-ant]:checked')].map(x => x.dataset.ant); return !marcados.length && 'Marque pelo menos um checklist.'; } });
+  if (!ok) return;
+  const b = $('ck-bib'); b.disabled = true;
+  try {
+    const esc_ = faltam.filter(c => marcados.includes(c.codigo));
+    // entra desativado e só é ativado com os itens gravados: se algo falhar, não aparece checklist pela metade
+    const m = await sb.from('checklist_modelos').insert(esc_.map(c => ({ codigo: c.codigo, grupo: c.grupo, nr: c.nr, titulo: c.titulo, aplicacao: c.aplicacao, ordem: c.ordem, ativo: false }))).select();
+    if (m.error) throw m.error;
+    const id = Object.fromEntries(m.data.map(x => [x.codigo, x.id]));
+    const i = await sb.from('checklist_itens').insert(esc_.flatMap(c => c.itens.map((x, n) => ({ ...x, modelo_id: id[c.codigo], ordem: n }))));
+    if (i.error) { await sb.from('checklist_modelos').update({ codigo: '' }).in('id', Object.values(id)); throw i.error; }
+    const a = await sb.from('checklist_modelos').update({ ativo: true }).in('id', Object.values(id)); if (a.error) throw a.error;
+    // só desativa o antigo se a norma dele entrou
+    const saem = antigos.filter(x => desativar.includes(x.id) && esc_.some(c => c.nr === x.nr)).map(x => x.id);
+    if (saem.length) { const s = await sb.from('checklist_modelos').update({ ativo: false }).in('id', saem); if (s.error) throw s.error; }
+    toast(`${esc_.length} checklist(s) incluído(s)${saem.length ? ` e ${saem.length} antigo(s) desativado(s)` : ''}.`, 'ok', 5000);
+  } catch (e) { toast('Biblioteca: ' + traduzErro(e), 'erro', 7000); }
+  b.disabled = false;
+  await carregarChecklists().catch(e => toast(traduzErro(e), 'erro'));
+}
+$('ck-bib').onclick = biblioteca;
+
 (async function () {
   let eu;
   try { eu = await SST.exigirLogin({ admin: true }); } catch (e) { return; }
