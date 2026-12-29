@@ -6,10 +6,13 @@
 <title>Usuários — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229m">
+<link rel="stylesheet" href="css/modulos.css?v=20261229i">
 <style>
   .sel-papel { font: inherit; font-size: 12.5px; padding: 5px 6px; border: 1px solid #cfd5dd; border-radius: 6px; background: #fff; }
   .ck-comite { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
   .ck-comite input { accent-color: var(--azul); width: auto; }
+  .ed-nome { border: 0; background: none; color: #8a96a3; cursor: pointer; padding: 3px 5px; border-radius: 5px; vertical-align: middle; }
+  .ed-nome:hover { background: #eef1f5; color: var(--azul, #2a3f54); }
 </style>
 </head>
 <body class="sst-app">
@@ -90,6 +93,7 @@
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
 <script src="js/app.js?v=20261229m"></script>
+<script src="js/modulos.js?v=20261229i"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 let eu, lista = [];
@@ -109,7 +113,7 @@ function linha(u) {
   const celPapel = u.super_admin ? '<span class="etiqueta admin">Gestora iSafe</span>' : proprio ? `<span class="etiqueta ${u.papel}">${papel[u.papel]}</span>`
     : `<select class="sel-papel" data-papel aria-label="Papel de ${esc(u.nome || u.email)}">${Object.entries(papel).map(([k, t]) => `<option value="${k}" ${k === u.papel ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   return `<tr data-id="${u.id}" style="cursor:default">
-    <td><b>${esc(u.nome || '—')}</b>${proprio ? ' <span class="sub" style="display:inline">(você)</span>' : ''}<span class="sub">${esc(u.email)}</span></td>
+    <td><b>${esc(u.nome || '—')}</b> <button type="button" class="ed-nome" data-nome title="Corrigir o nome" aria-label="Corrigir o nome de ${esc(u.nome || u.email)}">${SST.ic('pencil', 13)}</button>${proprio ? ' <span class="sub" style="display:inline">(você)</span>' : ''}<span class="sub">${esc(u.email)}</span></td>
     <td>${celPapel}</td>
     <td><label class="ck-comite"><input type="checkbox" data-comite ${u.comite ? 'checked' : ''} aria-label="${esc(u.nome || u.email)} faz parte do Comitê de Segurança"> ${u.comite ? 'Membro' : 'Não'}</label></td>
     <td><span class="etiqueta ${u.situacao}">${u.situacao === 'ativo' ? 'Ativo' : 'Bloqueado'}</span></td>
@@ -124,6 +128,15 @@ function desenhar() {
     <th>Nome / e-mail</th><th>Papel</th><th>Comitê</th><th>Situação</th><th>Acesso desde</th><th>Relatórios</th><th></th>
   </tr></thead><tbody>${lista.map(linha).join('')}</tbody></table>`
     : `<div class="vazio"><div class="ic">${SST.ic('users', 40)}</div>Nenhum usuário nesta empresa ainda. Use "Novo usuário".</div>`;
+  document.querySelectorAll('[data-nome]').forEach(b => b.onclick = async () => {
+    const u = lista.find(x => x.id === b.closest('tr').dataset.id);
+    const v = await MOD.janela({ titulo: 'Corrigir o nome', botao: 'Salvar', valores: { nome: u.nome }, campos: [{ k: 'nome', rot: 'Nome completo', ob: true, inteiro: true, attrs: 'maxlength="80"' }],
+      html: '<p style="margin:8px 0 0;font-size:12.5px;color:var(--cinza)">O nome muda também nos técnicos, nos gestores e nos relatórios em que a pessoa aparece.</p>' });
+    if (!v || v.nome === u.nome) return;
+    const { error } = await sb.rpc('corrigir_nome_usuario', { p_perfil: u.id, p_nome: v.nome });
+    if (error) return toast(traduzErro(error), 'erro', 6000);
+    toast('Nome corrigido no cadastro e nos relatórios.', 'ok'); await carregar();
+  });
   document.querySelectorAll('[data-papel]').forEach(s => s.onchange = () => agir(s.closest('tr').dataset.id, s.value));
   document.querySelectorAll('[data-comite]').forEach(c => c.onchange = async () => {
     const u = lista.find(x => x.id === c.closest('tr').dataset.id), { error } = await sb.from('membros').update({ comite: c.checked }).eq('perfil_id', u.id).eq('empresa_id', eu.empresa.id);

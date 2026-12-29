@@ -100,6 +100,7 @@
 <script src="js/config.js?v=20261229"></script>
 <script src="js/app.js?v=20261229m"></script>
 <script src="js/modulos.js?v=20261229i"></script>
+<script src="js/nomes.js?v=20261229n"></script>
 <script src="js/acoes.js?v=20261229k"></script>
 <script src="js/painel-acoes.js?v=20261229k"></script>
 <script>
@@ -107,17 +108,30 @@
 let gestores = [], podeCriar = false;
 const gAtivos = atual => gestores.filter(g => g.ativo || g.id === atual).map(g => [g.id, g.nome + (g.cargo ? ' · ' + g.cargo : '')]);
 
+const NOVO = [['+', '+ Cadastrar nome novo…']];
+// "+ Cadastrar nome novo…" dentro de uma janela: cadastra e já deixa escolhido em todos os seletores abertos
+function aoCadastrar(d) {
+  d.addEventListener('focusin', e => { if (e.target.matches('select')) e.target.dataset.antes = e.target.value; });
+  d.addEventListener('change', async e => {
+    const s = e.target; if (!s.matches('select') || s.value !== '+') return;
+    s.value = s.dataset.antes && s.dataset.antes !== '+' ? s.dataset.antes : '';
+    const g = await NOMES.novoGestor(gestores); if (!g) return;
+    d.querySelectorAll('select').forEach(x => { const m = [...x.options].find(o => o.value === '+'); if (m) m.before(new Option(g.nome, g.id)); });
+    s.value = g.id; s.dataset.antes = g.id;
+  });
+}
+
 async function janelaAcao(a) {
   const v = await MOD.janela({ titulo: a ? 'Editar ação do Comitê' : 'Nova ação do Comitê', botao: a ? 'Salvar' : 'Criar ação',
     valores: a ? { oque: a.oque, motivo: a.detalhe, gestor_id: a.gestor_id, prazo: a.prazoISO, unidade: a.unidade || '' } : {},
     campos: [
       { k: 'oque', rot: 'O que precisa ser feito', tipo: 'textarea', ob: true, inteiro: true, attrs: 'maxlength="500"' },
-      { k: 'gestor_id', rot: 'Gestor responsável', tipo: 'select', ob: true, op: [['', 'Escolha…'], ...gAtivos(a && a.gestor_id)] },
+      { k: 'gestor_id', rot: 'Gestor responsável', tipo: 'select', ob: true, op: [['', 'Escolha…'], ...gAtivos(a && a.gestor_id), ...NOVO] },
       { k: 'prazo', rot: 'Prazo', tipo: 'date', ob: true },
       { k: 'unidade', rot: 'Unidade', tipo: 'select', op: [['', 'Todas ou não se aplica'], ...unidades.map(u => [u.sigla, u.nome])] },
       { k: 'motivo', rot: 'Motivo ou decisão que gerou a ação', inteiro: true, attrs: 'maxlength="300" placeholder="Ex.: reunião de dezembro do Comitê"' }
     ],
-    html: gestores.length ? '' : '<p class="alerta aviso" style="margin:10px 0 0;font-size:12.5px">Nenhum gestor cadastrado. Marque os membros do Comitê em Usuários ou cadastre em Técnicos, gestores e unidades.</p>' });
+    aoAbrir: aoCadastrar });
   if (!v) return;
   const linha = { oque: v.oque, motivo: v.motivo, gestor_id: v.gestor_id, prazo: v.prazo, unidade: v.unidade || null };
   const { data, error } = a ? await sb.from('acoes_comite').update(linha).eq('id', a.rid).select('id') : await sb.from('acoes_comite').insert(linha).select('id');
@@ -147,15 +161,14 @@ async function atribuir() {
   const lista = rels.filter(r => r.situacao !== 'cancelado').flatMap(r => ACOES.doRelatorio(r).filter(a => ['pendente', 'andamento'].includes(a.status) && !ligadas.has(r.id + '|' + a.chave)).map(a => ({ ...a, r, sug: sugerir(a.quem) })))
     .sort((x, y) => !!y.sug - !!x.sug || y.numero.localeCompare(x.numero));
   if (!lista.length) return toast('Todas as ações abertas de investigação já têm gestor.', 'ok');
-  if (!gestores.some(g => g.ativo)) return toast('Cadastre os gestores antes, em Usuários (Comitê) ou em Técnicos, gestores e unidades.', 'erro', 6000);
-  const op = s => `<option value="">Sem gestor</option>${gestores.filter(g => g.ativo).map(g => `<option value="${g.id}" ${g.id === s ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')}`;
+  const op = s => `<option value="">Sem gestor</option>${gestores.filter(g => g.ativo).map(g => `<option value="${g.id}" ${g.id === s ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')}<option value="+">+ Cadastrar nome novo…</option>`;
   let escolhas = [];
   const comSug = lista.filter(a => a.sug).length;
   const ok = await MOD.janela({ titulo: 'Atribuir ações de investigação', largo: true, botao: 'Atribuir', campos: [],
     html: `<p style="margin:0 0 8px;font-size:13px">Ações abertas de NIAT e 5 Porquês que ainda não têm gestor. A ação continua no relatório; aqui você só indica quem responde por ela.${comSug ? ` Em ${comSug}, o gestor já vem sugerido porque o nome dele está em “quem irá fazer”: confira antes de atribuir.` : ''}</p>
       <input type="search" id="lig-busca" placeholder="Buscar ação, pessoa ou relatório" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cfd5dd;border-radius:6px;font:inherit;font-size:13px;margin-bottom:6px">
       <div id="lig-lista">${lista.map((a, i) => `<div class="lig ${a.sug ? 'sug' : ''}" data-i="${i}"><div>${esc(a.oque)}<small>${esc(a.numero)} · quem irá fazer: ${esc(a.quem || 'não informado')} · prazo: ${esc(a.prazo || 'não informado')}</small></div><select aria-label="Gestor">${op(a.sug)}</select></div>`).join('')}</div>`,
-    aoAbrir: d => { d.querySelector('#lig-busca').oninput = e => { const t = norm(e.target.value).split(/\s+/).filter(Boolean); d.querySelectorAll('.lig').forEach(x => { const a = lista[+x.dataset.i], txt = norm([a.oque, a.quem, a.numero].join(' ')); x.hidden = !t.every(y => txt.includes(y)); x.style.display = x.hidden ? 'none' : ''; }); }; },
+    aoAbrir: d => { aoCadastrar(d); d.querySelector('#lig-busca').oninput = e => { const t = norm(e.target.value).split(/\s+/).filter(Boolean); d.querySelectorAll('.lig').forEach(x => { const a = lista[+x.dataset.i], txt = norm([a.oque, a.quem, a.numero].join(' ')); x.hidden = !t.every(y => txt.includes(y)); x.style.display = x.hidden ? 'none' : ''; }); }; },
     validar: (_, d) => { escolhas = [...d.querySelectorAll('.lig')].map(x => ({ a: lista[+x.dataset.i], g: x.querySelector('select').value })).filter(x => x.g); return !escolhas.length && 'Escolha o gestor de pelo menos uma ação.'; } });
   if (!ok) return;
   let feitas = 0;
@@ -170,7 +183,8 @@ async function atribuir() {
 }
 async function trocarGestor(a) {
   const v = await MOD.janela({ titulo: 'Gestor desta ação', botao: 'Salvar', valores: { gestor_id: a.gestor_id },
-    campos: [{ k: 'gestor_id', rot: 'Gestor responsável', tipo: 'select', inteiro: true, op: [['', 'Tirar do plano dos gestores'], ...gAtivos(a.gestor_id)] }],
+    campos: [{ k: 'gestor_id', rot: 'Gestor responsável', tipo: 'select', inteiro: true, op: [['', 'Tirar do plano dos gestores'], ...gAtivos(a.gestor_id), ...NOVO] }],
+    aoAbrir: aoCadastrar,
     html: `<p style="margin:8px 0 0;font-size:12.5px;color:var(--cinza)">${esc(a.numero)}: ${esc(a.oque)}. A ação continua no relatório de origem.</p>` });
   if (!v || v.gestor_id === a.gestor_id) return;
   const q = v.gestor_id ? sb.from('acoes_gestor').update({ gestor_id: v.gestor_id }) : sb.from('acoes_gestor').delete();

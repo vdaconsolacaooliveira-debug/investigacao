@@ -5,7 +5,7 @@ window.NOMESCFG = (function () {
   let listas = {}, usos = [];
 
   async function carregar() {
-    await NOMES.carregar(true);
+    await NOMES.carregar();
     const [l, r] = await Promise.all([
       sb.from('opcoes_lista').select('id,lista,texto').eq('ativo', true).in('lista', Object.keys(SST.LISTAS_NOMES)),
       SST.todasLinhas(() => sb.from('relatorios').select('id,tipo,numero,dados'))]);
@@ -26,7 +26,7 @@ window.NOMESCFG = (function () {
       <div class="grupo-cab"><span class="titulo-lista">${esc(rot)}<span class="qtd">${listas[k].length} ${listas[k].length === 1 ? 'nome' : 'nomes'}</span></span></div>
       <div class="itens">${listas[k].map(x => `<div class="item" data-o="${x.id}"><span class="marca" style="border-radius:50%"></span><input value="${esc(x.texto)}" aria-label="Nome" maxlength="80">
         <button data-op="tira" class="rem" title="Tirar da lista">${SST.ic('x', 14)}</button></div>`).join('') || '<div class="sub" style="color:var(--cinza);font-size:12px;padding:6px">Nenhum nome ainda.</div>'}</div>
-      ${k === 'responsavel' ? '<div class="sub" style="color:var(--cinza);font-size:12px;padding:4px 6px 8px">Os técnicos e gestores cadastrados já entram na lista sozinhos.</div>' : ''}
+      ${k === 'responsavel' ? '<div class="sub" style="color:var(--cinza);font-size:12px;padding:4px 6px 8px">Usuários, técnicos e gestores já entram na lista sozinhos, com o nome do cadastro.</div>' : ''}
       <div class="novo-item"><button class="btn pequeno" data-op="nova">${SST.ic('plus', 14)}<span>Incluir nome</span></button></div></section>`).join('');
     $('nomes').querySelectorAll('.item').forEach(li => {
       const k = li.closest('[data-n]').dataset.n, x = listas[k].find(y => y.id === li.dataset.o), inp = li.querySelector('input');
