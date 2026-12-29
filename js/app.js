@@ -155,7 +155,7 @@
       { t: '', itens: [...(admin ? [] : [['inicio', 'index.html', 'house', 'Início']]),
                        ['painel', 'painel.html', 'layout-dashboard', 'Dashboard'], ['painelacoes', 'acoes-painel.html', 'chart-column', 'Painel de Ações']] },
       { t: 'Investigações', itens: [['lista', 'relatorios.html', 'folder-open', 'Relatórios'], ['niat', 'niat.html', 'file-plus-2', 'Nova NIAT'],
-                                    ['5pq', 'cincoporques.html', 'list-tree', 'Novo 5 Porquês'], ['geral', 'relatorio-geral.html', 'file-text', 'Relatório geral']] },
+                                    ['5pq', 'cincoporques.html', 'list-tree', 'Novo 5 Porquês'], ['acoesinv', 'acoes-investigacoes.html', 'list-checks', 'Ações'], ['geral', 'relatorio-geral.html', 'file-text', 'Relatório geral']] },
       { t: 'Prevenção', mod: 1, itens: [['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções'], ['planoinsp', 'inspecoes.html#plano', 'list-checks', 'Plano de ação'],
                                 ['extintores', 'extintores.html', 'fire-extinguisher', 'Extintores'], ['epi', 'epi.html', 'hard-hat', 'EPI']] },
       { t: 'Higiene Ocupacional', mod: 1, itens: [['esocial', 'esocial.html', 'file-spreadsheet', 'eSocial S-2240']] },
