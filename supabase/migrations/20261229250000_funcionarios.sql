@@ -80,7 +80,7 @@ begin
        where f2.cid is null and not exists (select 1 from t_f z where z.cid = c.id) order by c.id, f2.n) p order by p.n, p.ativo desc, p.criado_em) m where m.n = f.n;
 
   update t_f f set un = e.unidade from t_emp e where e.codigo = f.empregador;
-  update t_f f set fid = (select id from public.funcoes where empresa_id = emp and privado.chave_nome(nome) = privado.chave_nome(f.cargo) order by ativo desc, criado_em limit 1);
+  update t_f f set fid = (select id from public.funcoes where empresa_id = emp and privado.chave_nome(nome) = privado.chave_nome(f.cargo) order by ativo desc, criado_em limit 1) where true;   -- a API recusa update sem where
   -- a unidade ajustada à mão é mantida; só segue o empregador quem estava na unidade dele, estava sem unidade ou mudou de empregador
   update t_f f set un = case when f.un is null then c.unidade
                              when c.unidade is null or c.empregador <> f.empregador or c.unidade is not distinct from (select antes from t_emp where codigo = f.empregador) then f.un
