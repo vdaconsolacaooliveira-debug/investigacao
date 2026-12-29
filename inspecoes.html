@@ -48,7 +48,7 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229i"></script>
+<script src="js/app.js?v=20261229k"></script>
 <script src="js/modulos.js?v=20261229i"></script>
 <script src="js/checklist.js?v=20261229e"></script>
 <script src="js/inspecoes.js?v=20261229i"></script>
@@ -98,7 +98,8 @@ function desenharLista() {
   const opUn = unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join('');
   $('l-unidade').insertAdjacentHTML('beforeend', opUn);
   $('l-nr').insertAdjacentHTML('beforeend', [...new Set(insps.map(i => i.nr).concat(modelos.map(m => m.nr)))].sort().map(n => `<option>${esc(n)}</option>`).join(''));
-  ['l-busca', 'l-unidade', 'l-nr', 'l-sit'].forEach(id => $(id).addEventListener(id === 'l-busca' ? 'input' : 'change', desenharLista));
+  const guardar = SST.filtrosNaURL({ busca: 'l-busca', unidade: 'l-unidade', nr: 'l-nr', sit: 'l-sit' });
+  ['l-busca', 'l-unidade', 'l-nr', 'l-sit'].forEach(id => $(id).addEventListener(id === 'l-busca' ? 'input' : 'change', () => { guardar(); desenharLista(); }));
   $('n-busca').addEventListener('input', desenharNormas);
   $('n-aplic').hidden = !modelos.some(m => m.aplicacao);
   $('n-aplic').querySelectorAll('button').forEach(b => b.onclick = () => { aplic = b.dataset.ap; $('n-aplic').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); desenharNormas(); });

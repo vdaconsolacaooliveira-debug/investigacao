@@ -59,7 +59,7 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229i"></script>
+<script src="js/app.js?v=20261229k"></script>
 <script src="js/modulos.js?v=20261229i"></script>
 <script src="js/checklist.js?v=20261229e"></script>
 <script src="js/inspecoes.js?v=20261229i"></script>
@@ -109,7 +109,8 @@ function desenharMembros() {
   $('carregando').remove();
   $('l-unidade').insertAdjacentHTML('beforeend', unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join(''));
   $('l-tipo').insertAdjacentHTML('beforeend', [...new Set(insps.map(i => i.titulo).concat(modelos.map(m => m.titulo)))].sort().map(t => `<option>${esc(t)}</option>`).join(''));
-  ['l-busca', 'l-unidade', 'l-tipo', 'l-sit'].forEach(id => $(id).addEventListener(id === 'l-busca' ? 'input' : 'change', desenharFeitas));
+  const guardar = SST.filtrosNaURL({ busca: 'l-busca', unidade: 'l-unidade', tipo: 'l-tipo', sit: 'l-sit' });
+  ['l-busca', 'l-unidade', 'l-tipo', 'l-sit'].forEach(id => $(id).addEventListener(id === 'l-busca' ? 'input' : 'change', () => { guardar(); desenharFeitas(); }));
   if (admin) $('ab-montar').hidden = false; else $('ab-montar').remove();
   desenharCartoes(); desenharFeitas(); desenharMembros();
   MOD.abas($('abas'));

@@ -6,7 +6,7 @@
 <title>Relatório geral da gestão — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229i">
-<link rel="stylesheet" href="css/painel-acoes.css?v=20261229j">
+<link rel="stylesheet" href="css/painel-acoes.css?v=20261229k">
 <style>
   .cab-lista { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
   .cab-lista p { margin: 0; font-size: 13px; color: var(--cinza); }
@@ -150,8 +150,8 @@
 <script src="js/vendor/jspdf.plugin.autotable.min.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229i"></script>
-<script src="js/painel-acoes.js?v=20261229j"></script>
+<script src="js/app.js?v=20261229k"></script>
+<script src="js/painel-acoes.js?v=20261229k"></script>
 <script>
 // O que é só do Relatório geral da gestão: resumo por origem e a visão por gestor.
 // Filtros, indicadores, gráficos, lista e PDF vêm de js/painel-acoes.js.
@@ -186,7 +186,7 @@ function aposDesenhar() {
   document.querySelectorAll('.modo button').forEach(b => b.classList.toggle('on', b.dataset.modo === modo));
   if (modo === 'gestor') $('v-gestor').innerHTML = g.map(blocoGestor).join('') || '<div class="sst-card vazio">Nenhuma ação no filtro atual.</div>';
 }
-document.querySelectorAll('.modo button').forEach(b => b.onclick = () => { modo = b.dataset.modo; aposDesenhar(); });
+document.querySelectorAll('.modo button').forEach(b => b.onclick = () => { modo = b.dataset.modo; SST.naURL({ modo: modo === 'lista' ? null : modo }); aposDesenhar(); });
 const resumoPDF = () => 'Abertas por origem: ' + Object.entries(ORIGENS).map(([k, r]) => { const c = contar(filtradas().filter(a => a.area === k)); return `${r}: ${c.abertas} (${c.atrasada} atrasadas)`; }).join('  |  ');
 
 iniciarPainel({ menu: 'geralgestao', area: 'gestao', arquivo: 'relatorio-geral-gestao', tituloPDF: 'Relatório Geral da Gestão de Segurança', graficosPDF: true,

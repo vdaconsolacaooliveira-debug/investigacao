@@ -54,7 +54,7 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229i"></script>
+<script src="js/app.js?v=20261229k"></script>
 <script src="js/modulos.js?v=20261229i"></script>
 <script>
 const { sb, esc, toast, traduzErro, CLASSIF, TIPOS } = SST;
@@ -97,7 +97,9 @@ function filtrar() {
   return l;
 }
 
+let guardarFiltros = () => {};
 function desenhar() {
+  guardarFiltros();
   const l = filtrar();
   $('cab').innerHTML = colunas().map(([k, t]) =>
     `<th ${k ? `data-ord="${k}"` : ''}>${t}${ordem.campo === k ? SST.ic(ordem.desc ? 'chevron-down' : 'chevron-up', 12) : ''}</th>`).join('');
@@ -154,13 +156,23 @@ async function transferir(ids) {
 
 async function excluir(id) {
   const r = todos.find(x => x.id === id);
-  if (!confirm(`Excluir definitivamente o relatório ${r.numero}?\n\nO número não será reaproveitado. Esta ação não pode ser desfeita.`)) return;
+  const filho = r.tipo === 'niat' && todos.find(x => x.niat_id === r.id);
+  const leva = r.tipo === 'niat' ? `As ações desta NIAT, as cópias replicadas para técnicos e o que estiver no plano dos gestores também são excluídos.${filho ? ` O ${filho.numero} continua, mas fica sem NIAT ligada.` : ''}`
+    : 'As ações definidas neste 5 Porquês também são excluídas e deixam de aparecer na NIAT.';
+  if (!confirm(`Excluir definitivamente o relatório ${r.numero}?\n\n${leva}\n\nO número não será reaproveitado. Esta ação não pode ser desfeita.`)) return;
   try {
     const { data: fotos } = await sb.storage.from('fotos').list(id);
     if (fotos && fotos.length) await sb.storage.from('fotos').remove(fotos.map(f => `${id}/${f.name}`));
+    // cópias de ações que nasceram neste 5 Porquês ficam ligadas à NIAT; saem junto com ele
+    if (r.tipo === '5pq' && r.niat_id) {
+      const { data: d5 } = await sb.from('relatorios').select('dados').eq('id', id).maybeSingle();
+      const ids = ((d5 && d5.dados.cadeias) || []).flat().map(l => l.id).filter(Boolean);
+      if (ids.length) { const { error: er } = await sb.from('acoes_replicadas').delete().eq('relatorio_id', r.niat_id).in('acao_id', ids); if (er) throw er; }
+    }
     const { error } = await sb.from('relatorios').delete().eq('id', id);
     if (error) throw error;
     todos = todos.filter(x => x.id !== id);
+    todos.forEach(x => { if (x.niat_id === id) { x.niat_id = null; x.niat_numero = null; } if (r.niat_id === x.id) x._filho = null; });
     desenhar();
     toast(`Relatório ${r.numero} excluído.`, 'ok');
   } catch (e) { toast(traduzErro(e), 'erro'); }
@@ -217,9 +229,7 @@ function exportarCSV() {
   $('f-ano').innerHTML += anos.map(a => `<option>${a}</option>`).join('');
 
   // Filtros vindos do link (ex.: ?situacao=rascunho)
-  ['tipo', 'unidade', 'ano', 'situacao'].forEach(k => { const v = SST.param(k); if (v) $('f-' + k).value = v; });
-  if (SST.param('responsavel') && !$('f-responsavel').hidden) $('f-responsavel').value = SST.param('responsavel');
-  if (SST.param('q')) $('f-busca').value = SST.param('q');
+  guardarFiltros = SST.filtrosNaURL({ tipo: 'f-tipo', unidade: 'f-unidade', ano: 'f-ano', classif: 'f-classif', situacao: 'f-situacao', q: 'f-busca', ...(perfil.papel === 'admin' ? { responsavel: 'f-responsavel' } : {}) });
 
   ['f-busca', 'f-tipo', 'f-unidade', 'f-ano', 'f-classif', 'f-situacao', 'f-responsavel'].forEach(id =>
     $(id).addEventListener(id === 'f-busca' ? 'input' : 'change', desenhar));

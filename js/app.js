@@ -59,6 +59,23 @@
   }
   function primeiroNome(nome) { return String(nome || '').trim().split(/\s+/)[0] || ''; }
   function param(nome) { return new URLSearchParams(location.search).get(nome); }
+  // Guarda um valor no endereço da página, sem recarregar. Com null, tira do endereço.
+  function naURL(pares) {
+    const q = new URLSearchParams(location.search);
+    Object.entries(pares).forEach(([k, v]) => v === null ? q.delete(k) : q.set(k, v));
+    const novo = location.pathname + (q.toString() ? '?' + q : '') + location.hash;
+    if (novo !== location.pathname + location.search + location.hash) try { history.replaceState(null, '', novo); } catch (e) { /* o navegador limita trocas seguidas */ }
+  }
+  // Filtros no endereço: quem abre um documento e volta encontra a lista do jeito que deixou.
+  // mapa: { nomeNoEndereco: idDoCampo }; padrao: valor inicial do campo, quando não é vazio.
+  function filtrosNaURL(mapa, padrao = {}) {
+    const campos = Object.entries(mapa).map(([k, id]) => [k, document.getElementById(id), padrao[k] || '']).filter(x => x[1]);
+    campos.forEach(([k, el, ini]) => {
+      const v = param(k); if (v === null) return;
+      el.value = v; if (el.tagName === 'SELECT' && el.selectedIndex < 0) el.value = ini;
+    });
+    return () => naURL(Object.fromEntries(campos.map(([k, el, ini]) => [k, el.value === ini ? null : el.value])));
+  }
 
   function traduzErro(e) {
     const msg = [(e && (e.message || e.error_description || e.msg)) || String(e || 'Erro desconhecido'), e && e.code].filter(Boolean).join(' ');
@@ -532,7 +549,7 @@
   if (document.body) ajustarTabelas(); else document.addEventListener('DOMContentLoaded', ajustarTabelas);
 
   window.SST = {
-    gravarVersao, todasLinhas, sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param,
+    gravarVersao, todasLinhas, sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param, naURL, filtrosNaURL,
     traduzErro, toast, ic: (n, t) => window.ic(n, t), sessao, perfilAtual, exigirLogin, escolherEmpresa, gerenciarUsuarios, sair, barra, unidades, preencherUnidades,
     siglaDe, tecnicos, seqDe, campoNumero, LISTAS, opcoesListas, garantirOpcao, ETAPAS, opcoesEtapa, etiquetaEtapa, diasDesde, ICONES_GRUPO, iconeGrupo, STATUS_ACAO, hojeISO, situacaoAcao, novoId, opcoesStatus, ajustarConclusao, catalogoIshikawa, usuariosAtivos, seletorResponsavel, comprimirImagem, urlsFotos, lerCampos, escreverCampos, alteracoes
   };

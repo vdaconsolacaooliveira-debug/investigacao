@@ -106,7 +106,9 @@ window.ACOES = (function () {
   // Id definitivo da ação, gravando-o no relatório se ela ainda não tiver (relatórios antigos)
   async function garantirChave(r, chave) {
     const soltas = r.tipo === 'niat' ? (r.dados.acoes || []) : (r.dados.cadeias || []).flat();
-    if (soltas.some(a => a && a.id === chave)) return chave;
+    // linha com várias ações numeradas ainda precisa ser separada, para cada ação ter o seu id
+    const l = soltas.find(a => a && a.id === chave);
+    if (l && (r.tipo === 'niat' || separarLinha(l).length === 1)) return chave;
     let id = chave;
     await alterar(r.id, (d, tipo) => {
       const a = tipo === 'niat' ? (d.acoes || []).find((x, i) => (x.id || 'i' + i) === chave) : d.cadeias.flat().find(l => l.id === chave);
@@ -117,5 +119,16 @@ window.ACOES = (function () {
     return id;
   }
 
-  return { garantirChave, numerados, separar, separarLinha, causaDa, daLinha, naLinha, temAcao, doRelatorio, alterar, mudarStatus };
+  // Ação excluída do relatório sai também do plano dos gestores (só o Administrador atribui e enxerga essa ligação)
+  async function limparGestores(r) {
+    const { data } = await SST.sb.from('acoes_gestor').select('chave').eq('relatorio_id', r.id);
+    if (!data || !data.length) return 0;
+    const vivas = new Set(doRelatorio(r).map(a => a.chave)), fora = data.map(x => x.chave).filter(c => !vivas.has(c));
+    if (!fora.length) return 0;
+    const { error } = await SST.sb.from('acoes_gestor').delete().eq('relatorio_id', r.id).in('chave', fora);
+    if (error) throw error;
+    return fora.length;
+  }
+
+  return { limparGestores, garantirChave, numerados, separar, separarLinha, causaDa, daLinha, naLinha, temAcao, doRelatorio, alterar, mudarStatus };
 })();

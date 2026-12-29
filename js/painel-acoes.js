@@ -75,11 +75,12 @@ async function carregar() {
   (r3.data || []).forEach(x => {
     const t = tecPorId[x.tecnico_id] || {};
     if (!admin && t.perfil_id !== perfil.id) return;
-    lista.push({ tipo: 'rep', chave: x.id, rep: x.id, rid: x.relatorio_id, numero: x.origem_numero, link: 'niat.html?id=' + x.relatorio_id,
+    const numOrigem = (RELS[x.relatorio_id] || {}).numero || x.origem_numero;   // o número da NIAT pode ter sido corrigido depois
+    lista.push({ tipo: 'rep', chave: x.id, rep: x.id, rid: x.relatorio_id, numero: numOrigem, link: 'niat.html?id=' + x.relatorio_id,
       tecnico: t.perfil_id || 'tec:' + x.tecnico_id, tecnico_nome: x.tecnico_nome || t.nome || '—',
       uns: (t.unidades && t.unidades.length) ? t.unidades : [], oque: x.acao, quem: x.tecnico_nome || '', prazo: x.prazo || '',
       status: x.status || 'pendente', concluida_em: x.concluida_em, criadaISO: (x.criado_em || '').slice(0, 10), ocorrISO: (x.criado_em || '').slice(0, 10),
-      origem: 'Replicada da ' + x.origem_numero });
+      origem: 'Replicada da ' + numOrigem });
   });
   // 3) Ações das não conformidades das inspeções
   (r4.data || []).forEach(ins => {
@@ -668,7 +669,9 @@ function desenhar() {
   desenharCobrar();
   desenharLista();
 }
+let guardarFiltros = () => {};
 function desenharLista() {
+  guardarFiltros();
   if (CFG.aposDesenhar) CFG.aposDesenhar();
   $('t-acoes').innerHTML = tabelaAcoes(filtradas());
   document.querySelectorAll('select.mudar-st').forEach(s => s.onchange = () => mudarStatus(s));
@@ -725,7 +728,7 @@ async function iniciarPainel(cfg) {
   }
   opcoesQuem();
   // filtros que chegam pelo link (?unidade=…&sit=atrasada)
-  FILTROS.forEach(id => { const v = SST.param(id.slice(2)); if (v && $(id)) $(id).value = v; });
+  guardarFiltros = SST.filtrosNaURL(Object.fromEntries(FILTROS.concat('f-base', 'f-de', 'f-ate', 'f-busca').map(id => [id.slice(2), id])), { base: 'prazo' });
 
   FILTROS.concat('f-base').filter($).forEach(id => $(id).addEventListener('change', desenhar));
   ['f-de', 'f-ate'].forEach(id => $(id).addEventListener('change', () => { marcarPeriodo(null); desenhar(); }));
@@ -734,7 +737,7 @@ async function iniciarPainel(cfg) {
   $('b-limpar').onclick = () => { FILTROS.concat('f-de', 'f-ate', 'f-busca').filter($).forEach(id => $(id).value = ''); $('f-base').value = 'prazo'; marcarPeriodo(''); desenhar(); };
   $('b-csv').onclick = CFG.csv || exportarCSV;
   $('b-pdf').onclick = gerarPDF;
-  marcarPeriodo('');
+  marcarPeriodo(val('f-de') || val('f-ate') ? null : '');
   desenhar();
   ouvir();
 }

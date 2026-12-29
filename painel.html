@@ -191,8 +191,8 @@
 <script src="js/vendor/chart.umd.min.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229i"></script>
-<script src="js/acoes.js?v=20261229i"></script>
+<script src="js/app.js?v=20261229k"></script>
+<script src="js/acoes.js?v=20261229k"></script>
 <script>
 const { sb, esc, toast, traduzErro, CLASSIF, STATUS_ACAO } = SST;
 const $ = id => document.getElementById(id);
@@ -246,10 +246,10 @@ async function carregar() {
   tecs.forEach(t => { if (t.perfil_id) tecPorPerfil[t.perfil_id] = t; });
   replicadas = reps.filter(x => perfil.papel === 'admin' || (tecs2[x.tecnico_id] || {}).perfil_id === perfil.id).map(x => {
     const o = origem[x.relatorio_id] || {}, t = tecs2[x.tecnico_id] || {};
-    const a = { rid: x.relatorio_id, numero: x.origem_numero, tipo: 'niat', rep: x.id, chave: x.id,
+    const a = { rid: x.relatorio_id, numero: o.numero || x.origem_numero, tipo: 'niat', rep: x.id, chave: x.id,
       tecnico: t.perfil_id || 'tec:' + x.tecnico_id, tecnico_nome: x.tecnico_nome, unidades_tec: t.unidades || [],
       unidade: o.unidade, unidade_nome: 'Replicação · ' + (t.unidades || []).join(', '), ano: o.ano, classificacao: o.classificacao,
-      origem: `Replicada da ${x.origem_numero}`, oque: x.acao, quem: x.tecnico_nome, prazo: x.prazo,
+      origem: `Replicada da ${o.numero || x.origem_numero}`, oque: x.acao, quem: x.tecnico_nome, prazo: x.prazo,
       status: x.status, concluida_em: x.concluida_em };
     a.sit = SST.situacaoAcao(a); a.prazoISO = SST.dataISO(a.prazo);
     return a;
@@ -503,7 +503,9 @@ function exportarCSV() {
   a.click();
 }
 
+let guardarFiltros = () => {};
 function desenhar() {
+  guardarFiltros();
   const rs = filtrados();
   const acs = todasAcoes(rs);
   desenharKpis(rs, acs);
@@ -536,18 +538,18 @@ function desenhar() {
   [...new Set(relatorios.map(r => r.ano))].sort((a, b) => b - a).forEach(a => $('f-ano').insertAdjacentHTML('beforeend', `<option>${a}</option>`));
   const anoAtual = String(new Date().getFullYear());
   if ([...$('f-ano').options].some(o => o.value === anoAtual)) $('f-ano').value = anoAtual;
-  if (SST.param('tecnico')) $('f-tecnico').value = SST.param('tecnico');
 
   $('f-etapa').insertAdjacentHTML('beforeend', SST.opcoesEtapa('niat', '').replace(' selected', ''));
   $('f-etapa').value = '';
+  guardarFiltros = SST.filtrosNaURL({ tecnico: 'f-tecnico', unidade: 'f-unidade', ano: 'f-ano', tipo: 'f-tipo', classif: 'f-classif', etapa: 'f-etapa', status: 'fa-status', busca: 'fa-busca' }, { ano: $('f-ano').value, status: $('fa-status').value });
   ['f-tecnico', 'f-unidade', 'f-ano', 'f-tipo', 'f-classif', 'f-etapa', 'fa-status'].forEach(id => $(id).addEventListener('change', desenhar));
-  $('fa-busca').addEventListener('input', () => { $('t-acoes').innerHTML = tabelaAcoes(todasAcoes(filtrados())); document.querySelectorAll('select.mudar-st').forEach(s => s.onchange = () => mudarStatus(s)); });
+  $('fa-busca').addEventListener('input', () => { guardarFiltros(); $('t-acoes').innerHTML = tabelaAcoes(todasAcoes(filtrados())); document.querySelectorAll('select.mudar-st').forEach(s => s.onchange = () => mudarStatus(s)); });
   $('b-limpar').onclick = () => { ['f-tecnico', 'f-unidade', 'f-ano', 'f-tipo', 'f-classif'].forEach(id => $(id).value = ''); desenhar(); };
   $('b-csv').onclick = exportarCSV;
   $('b-imprimir').onclick = () => {
     // No relatório impresso entram todas as ações do filtro, não só as abertas
     const anterior = $('fa-status').value;
-    $('fa-status').value = ''; desenhar();
+    $('fa-status').value = ''; const g = guardarFiltros; guardarFiltros = () => {}; desenhar(); guardarFiltros = g;
     Object.values(graficos).forEach(g => g.resize());
     setTimeout(() => { window.print(); $('fa-status').value = anterior; desenhar(); }, 150);
   };

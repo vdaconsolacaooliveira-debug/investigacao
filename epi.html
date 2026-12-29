@@ -153,7 +153,7 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229i"></script>
+<script src="js/app.js?v=20261229k"></script>
 <script src="js/modulos.js?v=20261229i"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
@@ -573,7 +573,7 @@ let mostrarAba;
   mostrarAba = MOD.abas($('abas'), k => { if (k === 'entregar' && alvo) setTimeout(() => assinatura.limpar(), 30); });
   document.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => mostrarAba(b.dataset.ir));
   desenharTudo();
-  const c = SST.param('entregar'); if (c && colabPor(c)) { mostrarAba('entregar'); escolherColab(c); }
+  const c = SST.param('entregar'); if (c && colabPor(c)) { SST.naURL({ entregar: null }); mostrarAba('entregar'); escolherColab(c); }
 })();
 </script>
 </body>

@@ -326,6 +326,27 @@ function desenharCadeias(cadeias) {
   (cadeias && cadeias.length ? cadeias : [[{}]]).forEach(linhas => novaCadeia(linhas));
 }
 
+// ── Cópias replicadas: ficam ligadas à NIAT, mas nascem das linhas daqui ──
+let idsLidos = new Set();   // linhas que existiam quando o relatório foi aberto ou salvo
+async function replicasAfetadas(niatId, cadeias) {
+  if (!niatId) return { sair: [], mudar: [] };
+  const { data, error } = await sb.from('acoes_replicadas').select('id,acao_id,acao,prazo,tecnico_nome,status').eq('relatorio_id', niatId);
+  if (error) throw error;
+  const linhas = Object.fromEntries(cadeias.flat().map(l => [l.id, l])), sair = [], mudar = [];
+  data.forEach(r => {
+    const l = linhas[r.acao_id];
+    if (l ? !ACOES.temAcao(l) : idsLidos.has(r.acao_id)) return sair.push(r);
+    if (!l) return;   // ação criada direto na NIAT
+    const a = ACOES.daLinha(l);
+    if (r.acao !== a.oque || (r.prazo || '') !== a.quando) mudar.push({ id: r.id, acao: a.oque, prazo: a.quando });
+  });
+  return { sair, mudar };
+}
+async function atualizarReplicas({ sair, mudar }) {
+  if (sair.length) { const { error } = await sb.from('acoes_replicadas').delete().in('id', sair.map(r => r.id)); if (error) throw error; }
+  for (const { id, ...m } of mudar) { const { error } = await sb.from('acoes_replicadas').update(m).eq('id', id); if (error) throw error; }
+}
+
 async function salvar() {
   const b = document.getElementById('b-salvar');
   const campos = SST.lerCampos(document.getElementById('form'));
@@ -352,6 +373,9 @@ async function salvar() {
   const numDigitado = document.getElementById('numero-cab').value.replace(/\D/g, '');
   b.disabled = true; b.innerHTML = SST.ic('loader-circle') + '<span>Salvando…</span>';
   try {
+    const copias = await replicasAfetadas(linha.niat_id, cadeias);
+    const comAndamento = copias.sair.filter(r => r.status !== 'pendente');
+    if (comAndamento.length && !confirm(`Você está excluindo ação que foi replicada e já teve andamento (${comAndamento.map(r => r.tecnico_nome + ': ' + SST.STATUS_ACAO[r.status].rotulo).join(', ')}). A cópia do técnico também será excluída. Continuar?`)) return;
     if (!registro.id) {
       if (numDigitado) linha.numero = numDigitado;
       const { data, error } = await sb.from('relatorios')
@@ -369,10 +393,13 @@ async function salvar() {
       registro.versao = atual.atualizado_em;
       registro.numero = atual.numero; mostrarNumero(); sugerirNumero();
     }
+    await atualizarReplicas(copias);
+    const semGestor = await ACOES.limparGestores({ id: registro.id, tipo: '5pq', dados });
+    idsLidos = new Set(cadeias.flat().map(l => l.id));
     if (linha.niat_id && !paiTravado) { paiTravado = true; atualizarBotaoNiat(); }
     marcarLimpo('Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
     if (separou) { carregandoForm = true; desenharCadeias(cadeias); carregandoForm = false; }
-    toast(`Relatório ${registro.numero} salvo.` + (separou ? ' As ações numeradas foram separadas, uma por linha.' : ''), 'ok', separou ? 6000 : 3500);
+    toast(`Relatório ${registro.numero} salvo.` + (separou ? ' As ações numeradas foram separadas, uma por linha.' : '') + (semGestor ? ' A ação excluída saiu também do plano dos gestores.' : ''), 'ok', separou || semGestor ? 6000 : 3500);
   } catch (e) {
     toast('Não foi possível salvar: ' + traduzErro(e), 'erro', 6000);
   } finally {
@@ -390,6 +417,7 @@ async function carregar(id) {
   SST.escreverCampos(document.getElementById('form'), { ...(d.campos || {}), unidade: data.unidade });
   setSeverity(data.classificacao || (d.campos && d.campos.classificacao) || 'grave');
   desenharCadeias(d.cadeias);
+  idsLidos = new Set(ACOES.separar(d.cadeias).flat().map(l => l.id).concat(lerCadeias().flat().map(l => l.id)));
   document.getElementById('situacao').innerHTML = SST.opcoesEtapa(data.tipo, data.situacao);
   document.getElementById('situacao-obs').value = data.situacao_obs || '';
   mostrarMotivo();
