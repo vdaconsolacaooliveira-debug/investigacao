@@ -6,7 +6,7 @@
 <title>Painel de Ações — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229i">
-<link rel="stylesheet" href="css/painel-acoes.css?v=20261229h">
+<link rel="stylesheet" href="css/painel-acoes.css?v=20261229j">
 </head>
 <body class="sst-app">
 <header id="sst-appbar"></header>
@@ -15,105 +15,29 @@
   <div class="sst-titulo">
     <div>
       <h1>Painel de Ações</h1>
-      <p id="sub">Todas as ações (NIAT, replicadas e inspeções) com filtros e gráficos. Quando um técnico muda o status, o painel se atualiza sozinho.</p>
+      <p id="sub">Quem está devendo, o quê e em que etapa. Clique em qualquer gráfico para abrir o documento ou o relatório geral já filtrado.</p>
     </div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <span class="ao-vivo" id="ao-vivo" title="Atualização automática"><i></i><span>Conectando…</span></span>
-      <button class="btn" id="b-csv" type="button"><i data-ic="file-spreadsheet"></i><span>Exportar CSV</span></button>
-      <button class="btn primario" id="b-pdf" type="button"><i data-ic="file-down"></i><span>Relatório A4 (PDF)</span></button>
-    </div>
+    <span class="ao-vivo" id="ao-vivo" title="Atualização automática"><i></i><span>Conectando…</span></span>
   </div>
 
   <div class="sst-card filtros pa-f">
     <label>Unidade<select id="f-unidade"><option value="">Todas</option></select></label>
-    <label id="lb-tecnico">Técnico responsável<select id="f-tecnico"><option value="">Todos</option></select></label>
-    <label>Origem da ação<select id="f-tipo">
-      <option value="">Todas as origens</option><option value="niat">Definida na NIAT</option><option value="5pq">Definida no 5 Porquês</option>
-      <option value="rep">Replicada para outra unidade</option><option value="insp">Inspeções e checklists</option><option value="comite">Criada pelo Comitê de Segurança</option></select></label>
-    <label>Situação<select id="f-sit">
-      <option value="">Todas</option><option value="abertas">Abertas (pendente, em andamento, atrasada)</option>
-      <option value="atrasada">Atrasadas</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option>
-      <option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option></select></label>
-    <label>Filtrar data por<select id="f-base">
-      <option value="prazo">Prazo da ação</option><option value="criada">Data de criação da ação</option>
-      <option value="ocorrencia">Data da ocorrência / inspeção</option><option value="conclusao">Data de conclusão</option></select></label>
-    <label>De<input type="date" id="f-de"></label>
-    <label>Até<input type="date" id="f-ate"></label>
+    <label id="lb-tecnico">Técnico que acompanha<select id="f-tecnico"><option value="">Todos</option></select></label>
     <div class="linha-btn"><button class="btn pequeno" id="b-limpar" type="button" style="height:36px">Limpar filtros</button></div>
-    <div class="periodos" id="periodos">
-      <button data-p="mes">Este mês</button><button data-p="30">Últimos 30 dias</button><button data-p="90">Últimos 90 dias</button>
-      <button data-p="ano">Este ano</button><button data-p="prox30">Vencem nos próximos 30 dias</button><button data-p="">Todo o período</button>
-    </div>
   </div>
 
-  <div class="kpis" id="kpis"></div>
-
-  <section class="sst-card bloco cobr">
-    <div class="cab">
-      <div><h3>Quem cobrar</h3><p class="sub" style="margin:0">Cada pessoa que tem ação para fazer, da mais devedora para a mais em dia. Clique na pessoa para ver o que ela deve e gerar a mensagem de cobrança.</p></div>
-      <div class="acoes-f"><select id="f-quem" style="font:inherit;font-size:12px;padding:6px 8px;border:1px solid #cfd5dd;border-radius:6px"><option value="">Todas as pessoas</option></select></div>
-    </div>
-    <div class="tabela-wrap" id="t-cobrar"></div>
-  </section>
-
-  <div class="grade g3">
-    <section class="sst-card graf">
-      <h3>Situação das ações</h3>
-      <p class="sub">Atrasada = prazo vencido e ainda não concluída.</p>
-      <div class="area"><canvas id="g-sit" role="img" aria-label="Ações por situação"></canvas></div>
-    </section>
-    <section class="sst-card graf">
-      <h3>Criadas × concluídas por mês</h3>
-      <p class="sub">Linha: ações abertas acumuladas no fim de cada mês.</p>
-      <div class="area"><canvas id="g-mes" role="img" aria-label="Ações criadas e concluídas por mês"></canvas></div>
-    </section>
-  </div>
-
-  <div class="grade">
-    <section class="sst-card graf" id="bl-tec">
-      <h3>Ações por técnico</h3>
-      <p class="sub">Situação das ações de cada técnico responsável. Clique numa barra para filtrar.</p>
-      <div class="area alta"><canvas id="g-tec" role="img" aria-label="Ações por técnico"></canvas></div>
-    </section>
-    <section class="sst-card graf">
-      <h3>Ações por unidade</h3>
-      <p class="sub">Clique numa barra para filtrar a unidade.</p>
-      <div class="area alta"><canvas id="g-un" role="img" aria-label="Ações por unidade"></canvas></div>
-    </section>
-  </div>
-
-  <div class="grade">
-    <section class="sst-card graf">
-      <h3>Ações por origem</h3>
-      <p class="sub">Onde cada ação foi definida: NIAT, análise 5 Porquês, replicação ou inspeção. Clique para filtrar.</p>
-      <div class="area"><canvas id="g-tipo" role="img" aria-label="Ações por tipo"></canvas></div>
-    </section>
-    <section class="sst-card graf">
-      <h3>Tempo de atraso</h3>
-      <p class="sub">Ações atrasadas, por dias além do prazo.</p>
-      <div class="area"><canvas id="g-atraso" role="img" aria-label="Ações atrasadas por faixa de dias"></canvas></div>
-    </section>
-  </div>
-
-
-  <section class="sst-card bloco">
-    <div class="cab">
-      <div><h3>Lista de ações</h3><p class="sub" style="margin:0" id="lista-sub"></p></div>
-      <div class="acoes-f"><input id="f-busca" type="search" placeholder="Pesquisar ação, pessoa ou relatório…"></div>
-    </div>
-    <div class="tabela-wrap" id="t-acoes"></div>
-  </section>
+  <div class="kpis pv-k" id="kpis"></div>
+  <div id="blocos"></div>
+  <p class="pv-nota">Ações da Prevenção entram aqui quando estão com um gestor. Para ver todas, abra <a href="relatorio-prevencao.html">Relatório geral da prevenção</a>.</p>
 </main>
 
 <script src="js/vendor/supabase.js"></script>
 <script src="js/vendor/chart.umd.min.js"></script>
-<script src="js/vendor/jspdf.umd.min.js"></script>
-<script src="js/vendor/jspdf.plugin.autotable.min.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
 <script src="js/app.js?v=20261229i"></script>
 <script src="js/acoes.js?v=20261229i"></script>
-<script src="js/painel-acoes.js?v=20261229i"></script>
-<script>iniciarPainel({ menu: 'painelacoes' });</script>
+<script src="js/painel-acoes.js?v=20261229j"></script>
+<script src="js/painel-visual.js?v=20261229j"></script>
 </body>
 </html>

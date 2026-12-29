@@ -1,6 +1,6 @@
 /* =====================================================================
    Indicadores, gráficos, cobrança, lista, planilha e PDF das ações.
-   Usado por: Painel de Ações (todas as áreas), Ações e Relatório geral das
+   Usado por: Ações e Relatório geral das
    investigações (area 'inv'), da prevenção (area 'insp') e da gestão (area 'gestao'). Cada página monta só
    os blocos que quer mostrar e chama iniciarPainel({ menu, area, ... }). Bloco que não existe na página é ignorado.
    ===================================================================== */
@@ -154,7 +154,7 @@ function filtradas(semBusca) {
   const pq = val('f-quem'), u = val('f-unidade'), t = val('f-tecnico'), tp = val('f-tipo'), s = val('f-sit'), de = val('f-de'), ate = val('f-ate'), ano = val('f-ano'), cl = val('f-classif'), gr = val('f-grupo'), nm = val('f-norma'), og = val('f-origem');
   const rel = a => RELS[a.rid] || {};
   const termos = semBusca ? [] : norm($('f-busca').value).split(/\s+/).filter(Boolean);
-  return acoes.filter(a => (!pq || a.pessoas.some(p => p.k === pq)) && (!u || a.uns.includes(u)) && (!t || a.tecnico === t) && (!tp || a.tipo === tp) &&
+  return acoes.filter(a => (!pq || a.pessoas.some(p => p.k === pq)) && (!u || a.uns.includes(u)) && (!t || a.tecnico === t) && (!tp || tp.split(',').includes(a.tipo)) &&
     (!ano || String(rel(a).ano) === ano) && (!cl || rel(a).classificacao === cl) &&
     (!gr || a.grupo === gr) && (!nm || a.norma === nm) && (!og || a.area === og) &&
     (s === 'abertas' ? ABERTAS.includes(a.sit) : !s || a.sit === s) &&

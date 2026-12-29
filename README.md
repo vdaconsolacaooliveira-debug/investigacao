@@ -20,7 +20,7 @@ Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 P
 | `comite.html` | Comitê de Segurança: preencher checklists do Comitê, checklists feitos, membros e, para o Administrador, montar checklists |
 | `acoes-gestao.html` | Ações dos gestores, com a origem de cada uma (investigação, prevenção ou Comitê) |
 | `relatorio-gestao.html` | Relatório geral da gestão: indicadores, gráficos, lista e visão por gestor (planilha e PDF) |
-| `acoes-painel.html` | Painel de Ações: todas as áreas. Usa, como as quatro páginas acima, `js/painel-acoes.js` |
+| `acoes-painel.html` | Painel de Ações: quem está devendo, o quê e em que etapa, em blocos de 5 Porquês, NIAT e Gestão. Sem lista: cada gráfico abre o documento ou o relatório geral filtrado (`js/painel-visual.js`) |
 | `usuarios.html` | Aprovação e gestão de usuários (só Administrador) |
 | `historico.html` | Histórico de alterações: quem alterou o quê e quando (só Administrador) |
 | `configuracoes.html` | Edição das listas da NIAT (Categoria, Parte do corpo, Tipo de lesão, Tipo de contato) e da lista do Diagrama de Ishikawa (só Administrador) |

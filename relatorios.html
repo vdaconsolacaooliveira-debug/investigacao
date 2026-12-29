@@ -218,6 +218,7 @@ function exportarCSV() {
 
   // Filtros vindos do link (ex.: ?situacao=rascunho)
   ['tipo', 'unidade', 'ano', 'situacao'].forEach(k => { const v = SST.param(k); if (v) $('f-' + k).value = v; });
+  if (SST.param('responsavel') && !$('f-responsavel').hidden) $('f-responsavel').value = SST.param('responsavel');
   if (SST.param('q')) $('f-busca').value = SST.param('q');
 
   ['f-busca', 'f-tipo', 'f-unidade', 'f-ano', 'f-classif', 'f-situacao', 'f-responsavel'].forEach(id =>
