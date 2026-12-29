@@ -103,14 +103,17 @@
     if (error) throw error;
     if (!data) return null;
     const empresa = (data.empresas || []).find(e => e.id === data.empresa_atual) || null;
-    return { ...data, empresa, papel: empresa ? empresa.papel : null, situacao: empresa ? 'ativo' : 'sem_empresa' };
+    return { ...data, empresa, papel: empresa ? empresa.papel : null, comite: !!empresa && (empresa.papel === 'admin' || empresa.comite), gestor: !!empresa && empresa.gestor, situacao: empresa ? 'ativo' : 'sem_empresa' };
   }
 
+  const PAGINAS_GESTOR = ['comite', 'acoes-gestao', 'relatorio-gestao', 'inspecao'];
   // Usa nas páginas internas: sem login, sem empresa escolhida ou com senha provisória volta para o início
   async function exigirLogin(opcoes = {}) {
     let perfil = null;
     try { perfil = await perfilAtual(); } catch (e) { /* trata abaixo */ }
     if (!perfil || perfil.trocar_senha || !perfil.empresa) { location.replace('index.html'); throw new Error('sem login'); }
+    // o papel gestor só abre a Gestão de Segurança (o banco também bloqueia o resto)
+    if (perfil.papel === 'gestor' && !PAGINAS_GESTOR.includes(location.pathname.split('/').pop().replace(/\.html$/, ''))) { location.replace('acoes-gestao.html'); throw new Error('sem permissão'); }
     if (opcoes.admin && perfil.papel !== 'admin') { location.replace('index.html'); throw new Error('sem permissão'); }
     if (opcoes.gestora && !perfil.super) { location.replace('index.html'); throw new Error('sem permissão'); }
     return perfil;
@@ -159,6 +162,8 @@
       { t: 'Prevenção', mod: 1, itens: [['inspecoes', 'inspecoes.html', 'clipboard-check', 'Inspeções de NR'],
                                 ['extintores', 'extintores.html', 'fire-extinguisher', 'Instrumentos de combate a incêndio'], ['epi', 'epi.html', 'hard-hat', 'EPI'],
                                 ['acoesprev', 'acoes-prevencao.html', 'list-checks', 'Ações'], ['geralprev', 'relatorio-prevencao.html', 'file-text', 'Relatório geral']] },
+      ...(admin || perfil.comite || perfil.gestor ? [{ t: 'Gestão de Segurança', itens: [...(perfil.comite ? [['comite', 'comite.html', 'users', 'Comitê de Segurança']] : []),
+                                ['acoesgestao', 'acoes-gestao.html', 'list-checks', 'Ações'], ['geralgestao', 'relatorio-gestao.html', 'file-text', 'Relatório geral']] }] : []),
       { t: 'Higiene Ocupacional', mod: 1, itens: [['esocial', 'esocial.html', 'file-spreadsheet', 'eSocial S-2240']] },
       ...(admin ? [{ t: 'Administração', itens: [['usuarios', 'usuarios.html', 'users', 'Usuários'], ['tecnicos', 'tecnicos.html', 'shield-check', 'Técnicos, gestores e unidades'],
                        ['config', 'configuracoes.html', 'settings', 'Configurações'], ['historico', 'historico.html', 'history', 'Histórico']] }] : [])
@@ -166,13 +171,14 @@
     const ocultos = { inspecoes: ['inspecoes', 'acoesprev', 'geralprev'], extintores: ['extintores'], epi: ['epi', 'esocial'] };
     const esconder = EM_BREVE.flatMap(k => ocultos[k] || [k]);
     secoes.forEach(sc => sc.itens = sc.itens.filter(l => !esconder.includes(l[0])));
+    if (perfil.papel === 'gestor') secoes.splice(0, secoes.length, ...secoes.filter(sc => sc.t === 'Gestão de Segurança'));
     if (perfil.super) secoes.push({ t: 'Gestão iSafe', itens: [['empresas', 'empresas.html', 'building-2', 'Empresas']] });
     const link = ([k, href, ic, t]) => `<a href="${href}" class="${k === ativo ? 'ativo' : ''}" data-k="${k}">${window.ic(ic)}<span>${t}</span></a>`;
     const varias = perfil.super || (perfil.empresas || []).length > 1;
     el.innerHTML = `
       <div class="lat-topo">
         <button class="lat-abrir" type="button" aria-label="Abrir menu">${window.ic('menu')}</button>
-        <a class="marca" href="${admin ? 'painel.html' : 'index.html'}">
+        <a class="marca" href="${admin ? 'painel.html' : perfil.papel === 'gestor' ? 'acoes-gestao.html' : 'index.html'}">
           <img src="img/logo-isafe.png" alt="iSafe">
           <span><b>iSafe</b><small>Gestão de SST</small></span>
         </a>
@@ -186,7 +192,7 @@
         <div class="avatar" title="${esc(perfil.email)}">${esc(iniciais(perfil.nome || perfil.email))}</div>
         <div class="nome-bloco">
           <div>${esc(perfil.nome || perfil.email)}</div>
-          <div class="papel">${perfil.super ? 'Gestora iSafe' : admin ? 'Administrador' : 'Usuário padrão'}</div>
+          <div class="papel">${perfil.super ? 'Gestora iSafe' : admin ? 'Administrador' : perfil.papel === 'gestor' ? 'Gestor' : 'Usuário padrão'}</div>
         </div>
         <button class="sair" type="button" title="Sair do sistema">${window.ic('log-out')}</button>
       </div>`;
@@ -358,14 +364,14 @@
 
   // ── Usuários ativos (para o Administrador escolher o responsável) ─
   async function usuariosAtivos() {
-    const { data, error } = await sb.from('equipe').select('id,nome,email,papel').eq('situacao', 'ativo').order('nome');
+    const { data, error } = await sb.from('equipe').select('id,nome,email,papel,comite').eq('situacao', 'ativo').order('nome');
     if (error) throw error;
     return data;
   }
   // Monta o seletor "Responsável" na barra do formulário (só Administrador)
   async function seletorResponsavel(perfil, select, valor) {
     if (perfil.papel !== 'admin') { select.hidden = true; return false; }
-    const lista = await usuariosAtivos();
+    const lista = (await usuariosAtivos()).filter(u => u.papel !== 'gestor');
     select.innerHTML = lista.map(u =>
       `<option value="${u.id}">${esc(u.nome || u.email)}${u.id === perfil.id ? ' (eu)' : ''}</option>`).join('');
     select.value = valor || perfil.id;

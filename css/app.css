@@ -230,6 +230,7 @@ table.tabela .acoes { white-space: nowrap; text-align: right; }
 .etiqueta.bloqueado { background: #fde8ee; color: var(--grave); }
 .etiqueta.admin { background: var(--azul); color: #fff; }
 .etiqueta.padrao { background: #f1f2f4; color: #4b5563; }
+.etiqueta.gestor { background: #fbf3dc; color: #7a5c00; }
 
 .vazio { text-align: center; padding: 48px 20px; color: var(--cinza); }
 

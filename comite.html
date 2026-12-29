@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comitê de Segurança — iSafe</title>
+<link rel="icon" href="img/favicon.png?v=2">
+<link rel="stylesheet" href="css/app.css?v=20261229i">
+<link rel="stylesheet" href="css/modulos.css?v=20261229i">
+<style>
+  .sst-main { max-width: 1280px; }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+<main class="sst-main">
+  <div class="sst-titulo">
+    <div><h1>Comitê de Segurança</h1><p>Checklists do Comitê, quem participa e o que cada membro tem para fazer. Toda não conformidade vira ação de um gestor.</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn" href="acoes-gestao.html"><i data-ic="list-checks"></i><span>Ações dos gestores</span></a>
+      <a class="btn primario" href="acoes-gestao.html?nova=1"><i data-ic="plus"></i><span>Nova ação</span></a>
+    </div>
+  </div>
+  <div class="abas" id="abas">
+    <button data-aba="checklists"><i data-ic="clipboard-check"></i>Preencher checklist</button>
+    <button data-aba="feitas"><i data-ic="clipboard-list"></i>Checklists feitos</button>
+    <button data-aba="membros"><i data-ic="users"></i>Membros</button>
+    <button data-aba="montar" id="ab-montar" hidden><i data-ic="square-pen"></i>Montar checklists</button>
+  </div>
+  <div id="carregando" class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div>
+
+  <section class="aba" id="aba-checklists" hidden><div class="cartoes-insp" id="cartoes"></div></section>
+
+  <section class="aba" id="aba-feitas" hidden>
+    <div class="kpis-m" id="kpis"></div>
+    <div class="barra-acoes">
+      <input type="search" id="l-busca" placeholder="Buscar número, checklist, local">
+      <select id="l-unidade"><option value="">Todas as unidades</option></select>
+      <select id="l-tipo"><option value="">Todos os checklists</option></select>
+      <select id="l-sit"><option value="">Todos</option><option value="aberta">Em andamento</option><option value="finalizada">Finalizados</option></select>
+    </div>
+    <div class="sst-card"><div class="tabela-wrap" id="tabela"></div></div>
+  </section>
+
+  <section class="aba" id="aba-membros" hidden>
+    <div class="barra-acoes"><p style="margin:0;font-size:13px;color:var(--cinza)" id="m-sub"></p><span class="esp"></span><a class="btn" id="m-usuarios" href="usuarios.html" hidden><i data-ic="users"></i><span>Indicar membros</span></a></div>
+    <div class="sst-card"><div class="tabela-wrap" id="membros"></div></div>
+  </section>
+
+  <section class="aba" id="aba-montar" hidden>
+    <div class="barra-acoes">
+      <p style="margin:0;font-size:13px;color:var(--cinza);flex:1;min-width:220px">Texto, número, data, escolha única, múltipla escolha, foto e item obrigatório. Mudanças valem para os próximos; os já feitos não mudam.</p>
+      <button class="btn" type="button" id="ck-bib"><i data-ic="library"></i><span>Modelos prontos</span></button>
+      <button class="btn primario" type="button" id="ck-novo">+ Novo checklist</button>
+    </div>
+    <div id="checklists"></div>
+  </section>
+</main>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229i"></script>
+<script src="js/modulos.js?v=20261229i"></script>
+<script src="js/checklist.js?v=20261229e"></script>
+<script src="js/inspecoes.js?v=20261229i"></script>
+<script src="js/checklist-editor.js?v=20261229i"></script>
+<script>
+const { sb, esc, traduzErro } = SST;
+const $ = id => document.getElementById(id);
+let eu, admin, insps = [], modelos = [], itens = [], unidades = [], membros = [], acoes = [];
+
+async function carregar() {
+  const [d, m, a] = await Promise.all([INSP.carregar(), sb.from('equipe').select('id,nome,email,papel,situacao').eq('comite', true).eq('situacao', 'ativo').order('nome'), admin ? sb.rpc('acoes_gestao') : { data: [] }]);
+  if (m.error || a.error) throw m.error || a.error;
+  const g = await sb.from('gestores').select('id,nome,cargo,perfil_id'); if (g.error) throw g.error;
+  insps = d.insps.filter(i => i.grupo === 'comite'); modelos = d.modelos.filter(x => x.grupo === 'comite'); itens = d.itens; unidades = d.unidades;
+  acoes = a.data; membros = m.data.map(x => ({ ...x, g: g.data.find(y => y.perfil_id === x.id) || {} }));
+}
+const unNome = s => (unidades.find(u => u.sigla === s) || {}).nome || s;
+
+function desenharCartoes() {
+  const ic = { 'COM-REU': 'users', 'COM-CAM': 'eye', 'COM-ACO': 'shield-check' };
+  $('cartoes').innerHTML = modelos.map(m => INSP.cartao({ chave: m.id, icone: ic[m.codigo] || 'clipboard-check', titulo: m.titulo, detalhe: `${itens.filter(i => i.modelo_id === m.id).length} itens`, insps: insps.filter(i => i.modelo_id === m.id), rotulo: 'Preencher', vazio: 'Ainda não preenchido', ultimo: 'Último' })).join('')
+    || `<div class="sst-card vazio-p" style="grid-column:1/-1">Nenhum checklist do Comitê ainda.${admin ? ' <a href="#montar">Montar um ou usar os modelos prontos</a>' : ' Peça ao Administrador para montar.'}</div>`;
+  $('cartoes').querySelectorAll('[data-inspecionar]').forEach(b => b.onclick = () => { const m = modelos.find(x => x.id === b.dataset.inspecionar); INSP.nova({ titulo: m.titulo, modelos: [m], itens, unidades, exemplo: 'Sala de reuniões ou área visitada' }); });
+}
+function desenharFeitas() {
+  const termos = MOD.norm($('l-busca').value).split(/\s+/).filter(Boolean), un = $('l-unidade').value, tp = $('l-tipo').value, sit = $('l-sit').value;
+  $('kpis').innerHTML = INSP.kpis(insps, 'Checklists no mês');
+  INSP.tabela($('tabela'), insps.filter(i => (!un || i.unidade === un) && (!tp || i.titulo === tp) && (!sit || i.situacao === sit) && INSP.buscar(i, termos)), unNome,
+    insps.length ? 'Nenhum checklist neste filtro.' : 'Nenhum checklist preenchido ainda.', 'Checklist');
+}
+function desenharMembros() {
+  $('m-sub').textContent = membros.length ? `${membros.length} ${membros.length === 1 ? 'membro' : 'membros'}. Quem participa é indicado em Usuários.` : 'Ninguém foi indicado ainda. A indicação é feita em Usuários.';
+  $('m-usuarios').hidden = !admin;
+  const situ = m => { const l = acoes.filter(a => a.gestor_id === m.g.id).map(a => SST.situacaoAcao({ status: a.status, quando: a.prazo })); return { ab: l.filter(s => INSP.ABERTAS.includes(s)).length, at: l.filter(s => s === 'atrasada').length }; };
+  $('membros').innerHTML = membros.length ? `<table class="tabela"><thead><tr><th>Nome</th><th>Cargo / área</th><th>Acesso</th><th>Checklists feitos</th>${admin ? '<th>Ações abertas</th><th>Atrasadas</th>' : ''}</tr></thead><tbody>
+    ${membros.map(m => { const s = situ(m); return `<tr class="sem-clique"><td><b>${esc(m.nome || m.email)}</b></td><td>${esc(m.g.cargo || '—')}</td><td>${{ admin: 'Administrador', padrao: 'Usuário padrão', gestor: 'Gestor' }[m.papel]}</td>
+      <td>${insps.filter(i => i.responsavel === m.id).length}</td>${admin ? `<td>${s.ab}</td><td>${s.at ? `<span class="marca-st ruim">${s.at}</span>` : '0'}</td>` : ''}</tr>`; }).join('')}</tbody></table>`
+    : '<div class="vazio-p">Nenhum membro.</div>';
+}
+
+(async function () {
+  try { eu = await SST.exigirLogin(); } catch (e) { return; }
+  if (!eu.comite) return location.replace('index.html');
+  admin = eu.papel === 'admin';
+  await SST.barra(eu, 'comite');
+  try { await carregar(); } catch (e) { $('carregando').innerHTML = `<div class="vazio">${esc(traduzErro(e))}</div>`; return; }
+  $('carregando').remove();
+  $('l-unidade').insertAdjacentHTML('beforeend', unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join(''));
+  $('l-tipo').insertAdjacentHTML('beforeend', [...new Set(insps.map(i => i.titulo).concat(modelos.map(m => m.titulo)))].sort().map(t => `<option>${esc(t)}</option>`).join(''));
+  ['l-busca', 'l-unidade', 'l-tipo', 'l-sit'].forEach(id => $(id).addEventListener(id === 'l-busca' ? 'input' : 'change', desenharFeitas));
+  if (admin) $('ab-montar').hidden = false; else $('ab-montar').remove();
+  desenharCartoes(); desenharFeitas(); desenharMembros();
+  MOD.abas($('abas'));
+  if (admin) {
+    let pronto = false;
+    // checklist criado, editado ou desativado aparece logo na primeira aba
+    await EDITORCK.iniciar({ so: 'comite', mudou: async () => { if (!pronto) return; try { await carregar(); desenharCartoes(); } catch (e) { /* a lista se corrige ao recarregar */ } } }).catch(e => SST.toast(traduzErro(e), 'erro'));
+    pronto = true;
+  }
+})();
+</script>
+</body>
+</html>

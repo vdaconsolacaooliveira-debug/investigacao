@@ -1,21 +1,21 @@
 /* =====================================================================
    Indicadores, gráficos, cobrança, lista, planilha e PDF das ações.
    Usado por: Painel de Ações (todas as áreas), Ações e Relatório geral das
-   investigações (area 'inv') e da prevenção (area 'insp'). Cada página monta só
+   investigações (area 'inv'), da prevenção (area 'insp') e da gestão (area 'gestao'). Cada página monta só
    os blocos que quer mostrar e chama iniciarPainel({ menu, area, ... }). Bloco que não existe na página é ignorado.
    ===================================================================== */
 const { sb, esc, toast, traduzErro, STATUS_ACAO } = SST;
 const $ = id => document.getElementById(id);
 const val = id => $(id) ? $(id).value : '';
 let CFG = {};
-const FILTROS = ['f-quem', 'f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-ano', 'f-classif', 'f-grupo', 'f-norma'];
+const FILTROS = ['f-quem', 'f-unidade', 'f-tecnico', 'f-tipo', 'f-sit', 'f-ano', 'f-classif', 'f-grupo', 'f-norma', 'f-origem'];
 const css = n => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(n).trim();
 const ORDEM_ST = ['concluida', 'andamento', 'pendente', 'atrasada', 'cancelada'];
 const ABERTAS = ['pendente', 'andamento', 'atrasada'];
-const TIPOS = { niat: 'Definida na NIAT', '5pq': 'Definida no 5 Porquês', rep: 'Replicada', insp: 'Inspeção de prevenção' };
-const GRUPOS = { nr: 'Inspeção de NR', incendio: 'Combate a incêndio' };
-const rotuloTipo = a => a.tipo === 'insp' ? GRUPOS[a.grupo] || TIPOS.insp : TIPOS[a.tipo];
-const COR_TIPO = { niat: '#2a78d6', '5pq': '#E07B00', rep: '#6B3FA0', insp: '#0f8a8a' };
+const TIPOS = { niat: 'Definida na NIAT', '5pq': 'Definida no 5 Porquês', rep: 'Replicada', insp: 'Inspeção ou checklist', comite: 'Criada pelo Comitê' };
+const GRUPOS = { nr: 'Inspeção de NR', incendio: 'Combate a incêndio', comite: 'Comitê de Segurança' };
+const ORIGENS = { investigacao: 'Investigação', prevencao: 'Prevenção', comite: 'Comitê de Segurança' };
+const rotuloTipo = a => CFG.area === 'gestao' ? ORIGENS[a.area] : a.tipo === 'insp' ? GRUPOS[a.grupo] || TIPOS.insp : TIPOS[a.tipo];
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -24,18 +24,28 @@ const chaveDe = a => [a.tipo, a.rid, a.chave].join(':');
 let RELS = {};
 let perfil, admin, acoes = [], unidades = [], graficos = {}, mudadas = new Set();
 
-// ── Carga dos dados (as três origens de ação) ───────────────────
+// ── Carga dos dados ───────────────────────────────────────────────
+// Gestão: o banco já devolve as ações atribuídas aos gestores, lidas de onde cada uma mora
+async function carregarGestao() {
+  const { data, error } = await sb.rpc('acoes_gestao');
+  if (error) throw error;
+  const link = { niat: 'niat.html?id=', '5pq': 'cincoporques.html?id=', insp: 'inspecao.html?id=' };
+  return data.map(a => ({ ...a, link: a.abre && link[a.tipo] ? link[a.tipo] + a.rid : '', uns: a.unidade ? [a.unidade] : [], ocorrISO: a.data, criadaISO: a.criada, tecnico_nome: a.tecnico_nome || '—',
+    nc: a.tipo === 'insp' ? a.detalhe : '', origem: [ORIGENS[a.area], a.tipo === 'comite' ? '' : a.numero, a.norma || ''].filter(Boolean).join(' — '), busca: a.detalhe }));
+}
 async function carregar() {
+  if (CFG.area === 'gestao') return prepararAcoes(await carregarGestao());
   const vazio = Promise.resolve({ data: [] }), soInsp = CFG.area === 'insp';
-  const [r1, r2, r3, r4, tecs, pfs] = await Promise.all([
+  const [r1, r2, r3, r4, r5, tecs, pfs] = await Promise.all([
     soInsp ? vazio : sb.from('relatorios').select('id,tipo,numero,unidade,responsavel,classificacao,situacao,situacao_desde,situacao_obs,data_ocorrencia,niat_id,ano,dados'),
     soInsp ? vazio : sb.from('lista_relatorios').select('id,unidade_nome,responsavel_nome,autor,niat_numero'),
     soInsp ? vazio : sb.from('acoes_replicadas').select('*'),
     CFG.area === 'inv' ? vazio : SST.todasLinhas(() => sb.from('inspecoes').select('id,numero,unidade,nr,titulo,grupo,data,local,situacao,responsavel,itens')),
+    CFG.area ? vazio : sb.from('acoes_comite').select('*,gestores(nome)'),
     SST.tecnicos(true).catch(() => []),
     admin ? SST.usuariosAtivos().catch(() => []) : Promise.resolve([])
   ]);
-  const err = [r1, r2, r3, r4].find(x => x.error); if (err) throw err.error;
+  const err = [r1, r2, r3, r4, r5].find(x => x.error); if (err) throw err.error;
   const nomeRel = Object.fromEntries((r2.data || []).map(l => [l.id, l.responsavel_nome]));
   const nomePerfil = Object.fromEntries(pfs.map(p => [p.id, p.nome]));
   nomePerfil[perfil.id] = perfil.nome;
@@ -74,8 +84,9 @@ async function carregar() {
   // 3) Ações das não conformidades das inspeções
   (r4.data || []).forEach(ins => {
     if (!admin && ins.responsavel !== perfil.id) return;
+    if (soInsp && ins.grupo === 'comite') return;   // fica em Gestão de Segurança
     // norma (NR-12) ou, no combate a incêndio, o instrumento (Hidrante, …)
-    const norma = ins.grupo === 'incendio' ? ins.titulo : ins.nr;
+    const norma = ins.grupo === 'nr' ? ins.nr : ins.titulo;
     if (soInsp) RELS[ins.id] = Object.assign(ins, { norma, ano: +ins.data.slice(0, 4), responsavel_nome: nomePerfil[ins.responsavel] || '—', unidade_nome: (unidades.find(u => u.sigla === ins.unidade) || {}).nome || ins.unidade });
     (ins.itens || []).forEach(it => {
       const a = it.acao;
@@ -86,6 +97,12 @@ async function carregar() {
         criadaISO: (a.criado_em || '').slice(0, 10) || ins.data, ocorrISO: ins.data, grupo: ins.grupo, norma, nc: it.texto || '', origem: `${norma} — ${it.texto || ''}` });
     });
   });
+  // 4) Ações criadas direto pelo Comitê
+  (r5.data || []).forEach(c => lista.push({ tipo: 'comite', area: 'comite', chave: c.id, rid: c.id, numero: 'Ação do Comitê', link: '', tecnico: c.criado_por, tecnico_nome: c.criado_por_nome || '—', uns: c.unidade ? [c.unidade] : [],
+    oque: c.oque, quem: (c.gestores || {}).nome || '', prazo: c.prazo, status: c.status, concluida_em: c.concluida_em, criadaISO: c.criado_em.slice(0, 10), ocorrISO: c.criado_em.slice(0, 10), origem: 'Criada pelo Comitê de Segurança' }));
+  await prepararAcoes(lista);
+}
+async function prepararAcoes(lista) {
   lista.forEach(a => {
     a.prazoISO = SST.dataISO(a.prazo);
     a.sit = SST.situacaoAcao({ status: a.status, quando: a.prazo });
@@ -134,12 +151,12 @@ function dataBase(a) {
   return { prazo: a.prazoISO, criada: a.criadaISO, ocorrencia: a.ocorrISO, conclusao: a.concluida_em }[val('f-base') || 'prazo'] || null;
 }
 function filtradas(semBusca) {
-  const pq = val('f-quem'), u = val('f-unidade'), t = val('f-tecnico'), tp = val('f-tipo'), s = val('f-sit'), de = val('f-de'), ate = val('f-ate'), ano = val('f-ano'), cl = val('f-classif'), gr = val('f-grupo'), nm = val('f-norma');
+  const pq = val('f-quem'), u = val('f-unidade'), t = val('f-tecnico'), tp = val('f-tipo'), s = val('f-sit'), de = val('f-de'), ate = val('f-ate'), ano = val('f-ano'), cl = val('f-classif'), gr = val('f-grupo'), nm = val('f-norma'), og = val('f-origem');
   const rel = a => RELS[a.rid] || {};
   const termos = semBusca ? [] : norm($('f-busca').value).split(/\s+/).filter(Boolean);
   return acoes.filter(a => (!pq || a.pessoas.some(p => p.k === pq)) && (!u || a.uns.includes(u)) && (!t || a.tecnico === t) && (!tp || a.tipo === tp) &&
     (!ano || String(rel(a).ano) === ano) && (!cl || rel(a).classificacao === cl) &&
-    (!gr || a.grupo === gr) && (!nm || a.norma === nm) &&
+    (!gr || a.grupo === gr) && (!nm || a.norma === nm) && (!og || a.area === og) &&
     (s === 'abertas' ? ABERTAS.includes(a.sit) : !s || a.sit === s) &&
     ((!de && !ate) || ((d => d && (!de || d >= de) && (!ate || d <= ate))(dataBase(a)))) &&
     termos.every(x => norm([a.oque, a.quem, a.numero, a.p5 ? a.p5.numero : '', a.niat ? a.niat.numero : '', a.tecnico_nome, a.uns_nome.join(' '), a.origem, a.busca].join(' ')).includes(x)));
@@ -255,6 +272,16 @@ function desenharGraficos(l) {
   const porNorma = {}; if ($('g-norma')) l.forEach(a => (porNorma[a.norma] = porNorma[a.norma] || []).push(a));
   barrasEmpilhadas('g-norma', porNorma, n => { $('f-norma').value = n; desenhar(); });
 
+  // Gestão: por gestor e por origem
+  if ($('g-gestor')) {
+    const porG = {}, idG = {}; l.forEach(a => a.pessoas.forEach(p => { (porG[p.nome] = porG[p.nome] || []).push(a); idG[p.nome] = p.k; }));
+    barrasEmpilhadas('g-gestor', porG, n => { $('f-quem').value = idG[n] || ''; desenhar(); });
+  }
+  if ($('g-origem')) {
+    const porO = {}; l.forEach(a => (porO[ORIGENS[a.area]] = porO[ORIGENS[a.area]] || []).push(a));
+    barrasEmpilhadas('g-origem', porO, n => { $('f-origem').value = Object.keys(ORIGENS).find(k => ORIGENS[k] === n) || ''; desenhar(); });
+  }
+
   // 5) Por tipo
   const tipos = Object.keys(TIPOS).filter(t => l.some(a => a.tipo === t));
   grafico('g-tipo', { type: 'bar',
@@ -363,15 +390,16 @@ function desenharCobrar() {
 function opcoesQuem() {
   const atual = $('f-quem').value, m = new Map();
   acoes.forEach(a => a.pessoas.forEach(p => m.set(p.k, p.nome)));
-  $('f-quem').innerHTML = '<option value="">Todas as pessoas</option>' + [...m].sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('');
+  $('f-quem').innerHTML = `<option value="">${CFG.area === 'gestao' ? 'Todos os gestores' : 'Todas as pessoas'}</option>` + [...m].sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('');
   $('f-quem').value = atual;
 }
 function origemHTML(a) {
   const niat = a.niat ? `<a class="rel" href="niat.html?id=${a.niat.id}">${esc(a.niat.numero)}</a>` : '';
   const p5 = a.p5 ? `<a class="rel" href="cincoporques.html?id=${a.p5.id}">${esc(a.p5.numero)}</a>` : '';
   let h = '';
-  if (a.tipo === 'rep') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">Replicada</span>`;
-  else if (a.tipo === 'insp') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">${esc(a.grupo === 'incendio' ? 'Combate a incêndio' : a.norma)}</span>`;
+  if (CFG.area === 'gestao' || a.tipo === 'comite') h = `${a.link ? `<a class="rel" href="${a.link}">${esc(a.numero)}</a>` : `<b style="font-size:12px">${esc(a.numero)}</b>`}<br><span class="tipo-t">${esc(a.tipo === 'comite' ? 'Comitê de Segurança' : ORIGENS[a.area] + (a.area === 'investigacao' ? (a.tipo === '5pq' ? ' · 5 Porquês' : ' · NIAT') : a.norma ? ' · ' + a.norma : ''))}</span>`;
+  else if (a.tipo === 'rep') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">Replicada</span>`;
+  else if (a.tipo === 'insp') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">${esc(a.grupo === 'nr' ? a.norma : GRUPOS[a.grupo])}</span>`;
   else if (a.p5) h = `${p5}<br><span class="tipo-t" style="background:#fdeedb;color:#8a4b00">5 Porquês</span>${niat ? `<span class="sub">NIAT: ${niat}</span>` : ''}`;
   else h = `${niat}<br><span class="tipo-t">NIAT</span>${a.filhos && a.filhos.length ? `<span class="sub">5 Porquês: ${a.filhos.map(c => `<a class="rel" href="cincoporques.html?id=${c.id}">${esc(c.numero)}</a>`).join(', ')}</span>` : ''}`;
   return h + `<span class="sub">${esc(a.uns_nome.join(', '))}</span>`;
@@ -381,14 +409,14 @@ function tabelaAcoes(l) {
   l = [...l].sort((a, b) => ordem[a.sit] - ordem[b.sit] || (a.prazoISO || '9999').localeCompare(b.prazoISO || '9999'));
   $('lista-sub').textContent = `${l.length} ação(ões) no filtro. Atrasadas primeiro. O status pode ser mudado direto aqui.`;
   if (!l.length) return '<div class="vazio-p">Nenhuma ação com estes filtros.</div>';
-  return `<table class="tabela"><thead><tr><th>Situação</th><th style="width:32%">Ação</th><th>Quem</th><th>Prazo</th><th>Origem</th>${admin ? '<th>Técnico</th>' : ''}<th>Concluída em</th></tr></thead><tbody>
+  return `<table class="tabela"><thead><tr><th>Situação</th><th style="width:32%">Ação</th><th>Quem</th><th>Prazo</th><th>Origem</th>${admin ? `<th>${CFG.area === 'gestao' ? 'Quem acompanha' : 'Técnico'}</th>` : ''}<th>Concluída em</th></tr></thead><tbody>
     ${l.map(a => {
       const dias = a.sit === 'atrasada' && a.prazoISO ? Math.round((new Date(hoje) - new Date(a.prazoISO)) / 864e5) : 0;
       const k = chaveDe(a);
       return `<tr class="${mudadas.has(k) ? 'flash' : ''}">
         <td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span><br>
           <select class="mudar-st" data-k="${esc(k)}" title="Mudar status">${SST.opcoesStatus(a.status)}</select></td>
-        <td>${esc(a.oque)}${a.p5 && a.p5.causa ? `<span class="sub">Causa (5 Porquês): ${esc(a.p5.causa.slice(0, 140))}${a.p5.causa.length > 140 ? '…' : ''}</span>` : ''}${a.nc && a.nc !== a.oque ? `<span class="sub">Não conformidade: ${esc(a.nc)}</span>` : ''}</td>
+        <td>${esc(a.oque)}${a.p5 && a.p5.causa ? `<span class="sub">Causa (5 Porquês): ${esc(a.p5.causa.slice(0, 140))}${a.p5.causa.length > 140 ? '…' : ''}</span>` : ''}${a.nc && a.nc !== a.oque ? `<span class="sub">Não conformidade: ${esc(a.nc)}</span>` : ''}${a.tipo === 'comite' && a.detalhe ? `<span class="sub">Motivo: ${esc(a.detalhe)}</span>` : ''}${CFG.extraLinha ? CFG.extraLinha(a) : ''}</td>
         <td>${a.pessoas.map(p => esc(p.nome)).join(' / ')}</td>
         <td class="${a.sit === 'atrasada' ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}${dias ? `<span class="dias">${dias} dia(s) de atraso</span>` : ''}</td>
         <td>${origemHTML(a)}</td>
@@ -403,7 +431,13 @@ async function mudarStatus(sel) {
   if (!a) return;
   sel.disabled = true;
   try {
-    if (a.tipo === 'rep') {
+    if (CFG.area === 'gestao') {
+      const { error } = await sb.rpc('mudar_acao_gestao', { p_tipo: a.tipo, p_rid: a.rid, p_chave: a.chave, p_status: novo });
+      if (error) throw error;
+    } else if (a.tipo === 'comite') {
+      const { error } = await sb.from('acoes_comite').update({ status: novo }).eq('id', a.rid);
+      if (error) throw error;
+    } else if (a.tipo === 'rep') {
       const { error } = await sb.from('acoes_replicadas').update({ status: novo }).eq('id', a.rep);
       if (error) throw error;
     } else if (a.tipo === 'insp') {
@@ -439,6 +473,9 @@ function exportarCSV() {
   if (CFG.area === 'insp') return baixarCSV(CFG.arquivo, ['Situação', 'Ação', 'Quem', 'Prazo', 'Dias de atraso', 'Concluída em', 'Não conformidade', 'Inspeção', 'Tipo', 'Norma ou instrumento', 'Data da inspeção', 'Unidade', 'Técnico responsável'],
     l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.pessoas.map(p => p.nome).join(' / '), a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo, diasAtraso(a) || '', a.concluida_em ? SST.dataBR(a.concluida_em) : '', a.nc, a.numero, rotuloTipo(a), a.norma,
       SST.dataBR(a.ocorrISO), a.uns_nome.join(', '), a.tecnico_nome]));
+  if (CFG.area === 'gestao') return baixarCSV(CFG.arquivo, ['Situação', 'Ação', 'Gestor', 'Prazo', 'Dias de atraso', 'Concluída em', 'Origem', 'Documento', 'Norma ou checklist', 'Não conformidade ou motivo', 'Unidade', 'Quem acompanha'],
+    l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.quem, a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo, diasAtraso(a) || '', a.concluida_em ? SST.dataBR(a.concluida_em) : '', ORIGENS[a.area], a.numero, a.norma || '', a.detalhe,
+      a.uns.length ? a.uns_nome.join(', ') : '', a.tecnico_nome]));
   const cab = ['Situação', 'Ação', 'Origem', 'Tipo', 'NIAT', '5 Porquês', 'Causa (5 Porquês)', 'Quem', 'Prazo', 'Concluída em', 'Relatório/Inspeção', 'Unidade', 'Técnico responsável'];
   const linhas = l.map(a => [STATUS_ACAO[a.sit].rotulo, a.oque, a.origem, rotuloTipo(a), a.niat ? a.niat.numero : '', a.p5 ? a.p5.numero : '', a.p5 ? a.p5.causa : '', a.pessoas.map(p => p.nome).join(' / '), a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo,
     a.concluida_em ? SST.dataBR(a.concluida_em) : '', a.numero, a.uns_nome.join(', '), a.tecnico_nome]);
@@ -450,7 +487,7 @@ const CLS_TXT = { grave: 'Acidente grave', leve: 'Acidente leve', incidente_alto
 const limpaPDF = t => String(t ?? '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[•·]/g, '-').replace(/…/g, '...').replace(/[^\x00-\xFF]/g, '').replace(/\s+/g, ' ').trim();
 function textoFiltrosPDF() {
   const p = [];
-  [['f-quem', 'Pessoa'], ['f-unidade', 'Unidade'], ['f-tecnico', 'Técnico'], ['f-tipo', 'Origem'], ['f-sit', 'Situação'], ['f-ano', CFG.area === 'insp' ? 'Ano da inspeção' : 'Ano da ocorrência'], ['f-classif', 'Classificação'], ['f-grupo', 'Tipo de inspeção'], ['f-norma', 'Norma ou instrumento']].forEach(([id, r]) => { const el = $(id); if (el && el.value) p.push(`${r}: ${el.selectedOptions[0].text}`); });
+  [['f-quem', 'Pessoa'], ['f-unidade', 'Unidade'], ['f-tecnico', 'Técnico'], ['f-tipo', 'Origem'], ['f-sit', 'Situação'], ['f-ano', CFG.area === 'insp' ? 'Ano da inspeção' : 'Ano da ocorrência'], ['f-classif', 'Classificação'], ['f-grupo', 'Tipo de inspeção'], ['f-norma', 'Norma ou instrumento'], ['f-origem', 'Origem']].forEach(([id, r]) => { const el = $(id); if (el && el.value) p.push(`${r}: ${el.selectedOptions[0].text}`); });
   if ($('f-de').value || $('f-ate').value) p.push(`${$('f-base').selectedOptions[0].text}: ${$('f-de').value ? SST.dataBR($('f-de').value) : 'início'} a ${$('f-ate').value ? SST.dataBR($('f-ate').value) : 'hoje'}`);
   if ($('f-busca').value) p.push(`Pesquisa: "${$('f-busca').value}"`);
   return p.length ? p.join('  |  ') : 'Todas as ações (sem filtros)';
@@ -552,16 +589,17 @@ async function gerarPDF() {
   y = doc.lastAutoTable.finalY + 9;
 
   // 2) Ações agrupadas pelo relatório de origem
-  titulo(`${++secao}. Ações por ${CFG.area === 'insp' ? 'inspeção' : 'relatório'} de origem`, CFG.area === 'insp' ? 'Cada bloco mostra de qual inspeção a ação veio. Blocos com atraso primeiro.' : CFG.area === 'inv' ? 'Cada bloco mostra de qual NIAT ou análise 5 Porquês a ação veio. Blocos com atraso primeiro.' : 'Cada bloco mostra de qual NIAT, análise 5 Porquês ou inspeção a ação veio. Blocos com atraso primeiro.');
+  titulo(`${++secao}. Ações por ${CFG.area === 'gestao' ? 'gestor' : CFG.area === 'insp' ? 'inspeção de origem' : 'relatório de origem'}`, CFG.area === 'gestao' ? 'O que cada gestor tem para fazer e de onde a ação veio. Quem tem atraso aparece primeiro.' : CFG.area === 'insp' ? 'Cada bloco mostra de qual inspeção a ação veio. Blocos com atraso primeiro.' : CFG.area === 'inv' ? 'Cada bloco mostra de qual NIAT ou análise 5 Porquês a ação veio. Blocos com atraso primeiro.' : 'Cada bloco mostra de qual NIAT, análise 5 Porquês ou inspeção a ação veio. Blocos com atraso primeiro.');
   const grupos = {};
-  l.forEach(a => { const k = a.niat ? a.niat.id : a.tipo === 'insp' ? 'i:' + a.rid : a.tipo === 'rep' ? a.rid : a.rid; (grupos[k] = grupos[k] || []).push(a); });
+  l.forEach(a => { const k = CFG.area === 'gestao' ? a.gestor_id : a.niat ? a.niat.id : a.tipo === 'insp' ? 'i:' + a.rid : a.tipo === 'rep' ? a.rid : a.rid; (grupos[k] = grupos[k] || []).push(a); });
   const ordemSit = { atrasada: 0, andamento: 1, pendente: 2, concluida: 3, cancelada: 4 };
   const blocos = Object.values(grupos).map(g => ({ g: g.sort((a, b) => ordemSit[a.sit] - ordemSit[b.sit] || (a.prazoISO || '9999').localeCompare(b.prazoISO || '9999')), c: contar(g) }))
     .sort((a, b) => b.c.atrasada - a.c.atrasada || b.c.abertas - a.c.abertas || String(a.g[0].numero).localeCompare(String(b.g[0].numero)));
   blocos.forEach(({ g, c: cb }) => {
     const a0 = g[0], r = a0.niat;
     let cab, info = [];
-    if (r) {
+    if (CFG.area === 'gestao') cab = a0.quem;
+    else if (r) {
       const cp = (r.dados || {}).campos || {};
       cab = `${r.numero}  -  ${a0.uns_nome.join(', ')}`;
       info.push(`${CLS_TXT[r.classificacao] || 'Sem classificação'}  |  Ocorrência: ${r.data_ocorrencia ? SST.dataBR(r.data_ocorrencia) : '-'}  |  Técnico: ${a0.tecnico_nome}`);
@@ -570,11 +608,13 @@ async function gerarPDF() {
       if (filhos.length) filhos.forEach(f => { const cz = g.find(x => x.p5 && x.p5.numero === f.numero); info.push(`Análise 5 Porquês: ${f.numero}${cz && cz.p5.causa ? ' - causa raiz: ' + cz.p5.causa : ''}`); });
       else info.push('Análise 5 Porquês: não realizada');
     } else if (a0.tipo === 'insp') {
-      cab = `${a0.numero}  -  ${a0.grupo === 'incendio' ? 'Combate a incêndio: ' : 'Inspeção de '}${a0.norma}  -  ${a0.uns_nome.join(', ')}`;
+      cab = `${a0.numero}  -  ${a0.grupo === 'nr' ? 'Inspeção de ' : GRUPOS[a0.grupo] + ': '}${a0.norma}  -  ${a0.uns_nome.join(', ')}`;
       info.push(`Data da inspeção: ${a0.ocorrISO ? SST.dataBR(a0.ocorrISO) : '-'}  |  Técnico: ${a0.tecnico_nome}`);
     } else if (a0.tipo === 'rep') {
       cab = `Replicadas da ${a0.numero}`;
       info.push('Ações replicadas para técnicos de outras unidades.');
+    } else if (a0.tipo === 'comite') {
+      cab = `Ação do Comitê  -  ${a0.uns_nome.join(', ')}`;
     } else {
       cab = `${a0.numero}  -  ${a0.uns_nome.join(', ')}`;
       info.push('Análise 5 Porquês sem NIAT ligada.');
@@ -590,10 +630,10 @@ async function gerarPDF() {
     doc.text(linhasInfo, M + 3.5, y + 8.6);
     y += alt;
     doc.autoTable({ startY: y, margin: { left: M, right: M }, styles: estilo, headStyles: { ...cabec, fillColor: [90, 104, 125] },
-      columns: [{ header: 'Situação', dataKey: 'sit' }, { header: 'O que será feito', dataKey: 'o' }, { header: CFG.area === 'insp' ? 'Não conformidade' : 'Definida em', dataKey: 'd' },
-        { header: 'Quem', dataKey: 'q' }, { header: 'Prazo', dataKey: 'p' }, { header: 'Concluída', dataKey: 'c' }],
-      body: g.map(a => ({ sit: sitTxt(a), o: T(a.oque), d: T(a.tipo === 'insp' ? (CFG.area === 'insp' ? '' : 'Inspeção - NC: ') + a.nc : a.tipo === 'rep' ? `Replicada (${a.uns_nome.join(', ')})` : a.p5 ? a.p5.numero : 'NIAT (plano de ação)'),
-        q: T(a.pessoas.map(p => p.nome).join(' / ')), p: T(prazoTxt(a)), c: a.concluida_em ? SST.dataBR(a.concluida_em) : '-' })),
+      columns: [{ header: 'Situação', dataKey: 'sit' }, { header: 'O que será feito', dataKey: 'o' }, { header: CFG.area === 'gestao' ? 'Origem' : CFG.area === 'insp' ? 'Não conformidade' : 'Definida em', dataKey: 'd' },
+        { header: CFG.area === 'gestao' ? 'Unidade' : 'Quem', dataKey: 'q' }, { header: 'Prazo', dataKey: 'p' }, { header: 'Concluída', dataKey: 'c' }],
+      body: g.map(a => ({ sit: sitTxt(a), o: T(a.oque), d: T(CFG.area === 'gestao' ? a.origem : a.tipo === 'comite' ? 'Comitê de Segurança' : a.tipo === 'insp' ? (CFG.area === 'insp' ? '' : 'Inspeção - NC: ') + a.nc : a.tipo === 'rep' ? `Replicada (${a.uns_nome.join(', ')})` : a.p5 ? a.p5.numero : 'NIAT (plano de ação)'),
+        q: T(CFG.area === 'gestao' ? (a.uns.length ? a.uns_nome.join(', ') : '-') : a.pessoas.map(p => p.nome).join(' / ')), p: T(prazoTxt(a)), c: a.concluida_em ? SST.dataBR(a.concluida_em) : '-' })),
       columnStyles: { sit: { cellWidth: 20 }, o: { cellWidth: 'auto' }, d: { cellWidth: 33 }, q: { cellWidth: 27 }, p: { cellWidth: 18 }, c: { cellWidth: 17 } },
       didParseCell: d => corSit(d, g) });
     y = doc.lastAutoTable.finalY + 6;
@@ -656,7 +696,7 @@ function marcarVivo(on) {
 }
 function ouvir() {
   const canal = sb.channel('painel-acoes');
-  [...(CFG.area === 'insp' ? [] : ['relatorios', 'acoes_replicadas']), ...(CFG.area === 'inv' ? [] : ['inspecoes'])].forEach(t =>
+  [...(CFG.area === 'insp' ? [] : ['relatorios', 'acoes_replicadas']), ...(!CFG.area || CFG.area === 'gestao' ? ['acoes_comite'] : []), ...(CFG.area === 'inv' ? [] : ['inspecoes'])].forEach(t =>
     canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, agendar));
   canal.subscribe(st => marcarVivo(st === 'SUBSCRIBED'));
   // Segurança: se a conexão cair, relê ao voltar para a aba e a cada 2 minutos
@@ -670,7 +710,7 @@ async function iniciarPainel(cfg) {
   admin = perfil.papel === 'admin';
   await SST.barra(perfil, CFG.menu);
   if (!admin) {
-    $('lb-tecnico').hidden = true; if ($('bl-tec')) $('bl-tec').hidden = true;
+    $('lb-tecnico').hidden = true; if ($('bl-tec')) $('bl-tec').hidden = true; if ($('bl-gestor')) $('bl-gestor').hidden = true;
     $('sub').textContent = CFG.subTecnico || 'As suas ações com filtros e gráficos. O painel se atualiza sozinho quando um status muda.';
   }
   try { unidades = await SST.unidades(); await carregar(); } catch (e) { return toast(traduzErro(e), 'erro', 6000); }

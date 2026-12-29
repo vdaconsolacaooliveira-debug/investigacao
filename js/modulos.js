@@ -166,21 +166,23 @@ window.MOD = (function () {
   // Transferir relatório(s) ou inspeção para outro responsável
   // itens: [{id, numero, responsavel}]; tipo: 'relatorio' | 'inspecao'
   async function transferir(itens, tipo = 'relatorio') {
-    const usuarios = await SST.usuariosAtivos();
+    // relatório e inspeção não vão para quem só vê a Gestão; verificação do Comitê, só para o Comitê
+    const todos = await SST.usuariosAtivos();
+    const pode = u => tipo === 'comite' ? u.comite || u.papel === 'admin' : u.papel !== 'gestor';
     const atuais = new Set(itens.map(i => i.responsavel));
-    const nomeDe = id => { const u = usuarios.find(x => x.id === id); return u ? (u.nome || u.email) : '—'; };
+    const nomeDe = id => { const u = todos.find(x => x.id === id); return u ? (u.nome || u.email) : '—'; };
     const v = await janela({
       titulo: itens.length === 1 ? `Transferir ${itens[0].numero}` : `Transferir ${itens.length} relatórios`,
       botao: 'Transferir',
       campos: [
         { k: 'novo', rot: 'Novo responsável', tipo: 'select', ob: true, inteiro: true,
-          op: [['', 'Escolha…'], ...usuarios.filter(u => !(atuais.size === 1 && atuais.has(u.id))).map(u => [u.id, (u.nome || u.email) + (u.papel === 'admin' ? ' (Administrador)' : '')])] },
+          op: [['', 'Escolha…'], ...todos.filter(u => pode(u) && !(atuais.size === 1 && atuais.has(u.id))).map(u => [u.id, (u.nome || u.email) + (u.papel === 'admin' ? ' (Administrador)' : '')])] },
         { k: 'motivo', rot: 'Motivo (fica no histórico)', inteiro: true, attrs: 'maxlength="200" placeholder="Ex.: técnico mudou de unidade, férias"' }
       ],
       html: `<p style="font-size:12.5px;color:var(--cinza);margin:4px 0 0">Hoje com: <b>${esc([...atuais].map(nomeDe).join(', '))}</b>. O novo responsável passa a ver e editar${tipo === 'relatorio' ? ' (o 5 Porquês ligado à NIAT vai junto)' : ''}; quem transferiu deixa de ver, a menos que seja Administrador.</p>`
     });
     if (!v) return null;
-    const { error } = tipo === 'inspecao'
+    const { error } = tipo !== 'relatorio'
       ? await SST.sb.rpc('transferir_inspecao', { p_id: itens[0].id, p_novo: v.novo, p_motivo: v.motivo })
       : await SST.sb.rpc('transferir_relatorios', { p_ids: itens.map(i => i.id), p_novo: v.novo, p_motivo: v.motivo });
     if (error) { SST.toast(SST.traduzErro(error), 'erro', 6000); return null; }

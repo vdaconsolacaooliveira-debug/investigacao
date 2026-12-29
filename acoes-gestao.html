@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ações dos gestores — iSafe</title>
+<link rel="icon" href="img/favicon.png?v=2">
+<link rel="stylesheet" href="css/app.css?v=20261229i">
+<link rel="stylesheet" href="css/painel-acoes.css?v=20261229h">
+<link rel="stylesheet" href="css/modulos.css?v=20261229i">
+<style>
+  .lig { border-bottom: 1px solid #eef0f3; padding: 9px 2px; display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 6px 12px; align-items: center; font-size: 13px; }
+  .lig small { display: block; font-size: 11.5px; color: var(--cinza); margin-top: 2px; }
+  .lig select { font: inherit; font-size: 12.5px; padding: 6px; border: 1px solid #cfd5dd; border-radius: 6px; min-width: 0; width: 100%; }
+  .lig.sug { background: #f7fafd; }
+  @media (max-width: 600px) { .lig { grid-template-columns: 1fr; } }
+  .edit-l { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--azul); padding: 3px 0; cursor: pointer; text-decoration: underline; display: block; }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+
+<main class="sst-main pa viz-root">
+  <div class="sst-titulo">
+    <div>
+      <h1>Ações dos gestores</h1>
+      <p id="sub">O que cada gestor precisa fazer e de onde a ação veio: investigação, prevenção ou Comitê. Mude a situação aqui e ela muda no documento de origem.</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="ao-vivo" id="ao-vivo" title="Atualização automática"><i></i><span>Conectando…</span></span>
+      <button class="btn" id="b-ligar" type="button" hidden><i data-ic="list-checks"></i><span>Atribuir ações de investigação</span></button>
+      <button class="btn" id="b-nova" type="button" hidden><i data-ic="plus"></i><span>Nova ação do Comitê</span></button>
+      <button class="btn" id="b-csv" type="button"><i data-ic="file-spreadsheet"></i><span>Exportar planilha</span></button>
+      <button class="btn primario" id="b-pdf" type="button"><i data-ic="file-down"></i><span>Relatório A4 (PDF)</span></button>
+    </div>
+  </div>
+
+  <div class="sst-card filtros pa-f">
+    <label>Unidade<select id="f-unidade"><option value="">Todas</option></select></label>
+    <label id="lb-tecnico">Quem acompanha<select id="f-tecnico"><option value="">Todos</option></select></label>
+    <label>Origem da ação<select id="f-origem"><option value="">Todas as origens</option><option value="investigacao">Investigação</option><option value="prevencao">Prevenção</option><option value="comite">Comitê de Segurança</option></select></label>
+    <label>Situação<select id="f-sit">
+      <option value="">Todas</option><option value="abertas">Abertas (pendente, em andamento, atrasada)</option>
+      <option value="atrasada">Atrasadas</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option>
+      <option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option></select></label>
+    <label>Filtrar data por<select id="f-base">
+      <option value="prazo">Prazo da ação</option><option value="criada">Data de criação da ação</option>
+      <option value="ocorrencia">Data do documento de origem</option><option value="conclusao">Data de conclusão</option></select></label>
+    <label>De<input type="date" id="f-de"></label>
+    <label>Até<input type="date" id="f-ate"></label>
+    <div class="linha-btn"><button class="btn pequeno" id="b-limpar" type="button" style="height:36px">Limpar filtros</button></div>
+    <div class="periodos" id="periodos">
+      <button data-p="mes">Este mês</button><button data-p="30">Últimos 30 dias</button><button data-p="90">Últimos 90 dias</button>
+      <button data-p="ano">Este ano</button><button data-p="prox30">Vencem nos próximos 30 dias</button><button data-p="">Todo o período</button>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section class="sst-card bloco cobr" id="bl-cobrar">
+    <div class="cab">
+      <div><h3>Quem cobrar</h3><p class="sub" style="margin:0">Cada gestor que tem ação para fazer, do mais devedor para o mais em dia. Clique no nome para ver o que ele deve e gerar a mensagem de cobrança.</p></div>
+      <div class="acoes-f"><select id="f-quem" style="font:inherit;font-size:12px;padding:6px 8px;border:1px solid #cfd5dd;border-radius:6px"><option value="">Todos os gestores</option></select></div>
+    </div>
+    <div class="tabela-wrap" id="t-cobrar"></div>
+  </section>
+
+  <div class="grade g3">
+    <section class="sst-card graf">
+      <h3>Situação das ações</h3>
+      <p class="sub">Atrasada = prazo vencido e ainda não concluída. Clique para filtrar.</p>
+      <div class="area"><canvas id="g-sit" role="img" aria-label="Situação das ações"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>De onde vieram as ações</h3>
+      <p class="sub">Investigação, Prevenção ou Comitê. Clique numa barra para filtrar.</p>
+      <div class="area"><canvas id="g-origem" role="img" aria-label="De onde vieram as ações"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Tempo de atraso</h3>
+      <p class="sub">Ações atrasadas, por dias além do prazo.</p>
+      <div class="area"><canvas id="g-atraso" role="img" aria-label="Tempo de atraso"></canvas></div>
+    </section>
+  </div>
+
+  <section class="sst-card bloco">
+    <div class="cab">
+      <div><h3>Lista de ações</h3><p class="sub" style="margin:0" id="lista-sub"></p></div>
+      <div class="acoes-f"><input id="f-busca" type="search" placeholder="Pesquisar ação, gestor ou documento…"></div>
+    </div>
+    <div class="tabela-wrap" id="t-acoes"></div>
+  </section>
+</main>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/chart.umd.min.js"></script>
+<script src="js/vendor/jspdf.umd.min.js"></script>
+<script src="js/vendor/jspdf.plugin.autotable.min.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229i"></script>
+<script src="js/modulos.js?v=20261229i"></script>
+<script src="js/acoes.js?v=20261229i"></script>
+<script src="js/painel-acoes.js?v=20261229i"></script>
+<script>
+// Ações dos gestores. A lista vem do banco (acoes_gestao), que lê cada ação de onde ela mora.
+let gestores = [], podeCriar = false;
+const gAtivos = atual => gestores.filter(g => g.ativo || g.id === atual).map(g => [g.id, g.nome + (g.cargo ? ' · ' + g.cargo : '')]);
+
+async function janelaAcao(a) {
+  const v = await MOD.janela({ titulo: a ? 'Editar ação do Comitê' : 'Nova ação do Comitê', botao: a ? 'Salvar' : 'Criar ação',
+    valores: a ? { oque: a.oque, motivo: a.detalhe, gestor_id: a.gestor_id, prazo: a.prazoISO, unidade: a.unidade || '' } : {},
+    campos: [
+      { k: 'oque', rot: 'O que precisa ser feito', tipo: 'textarea', ob: true, inteiro: true, attrs: 'maxlength="500"' },
+      { k: 'gestor_id', rot: 'Gestor responsável', tipo: 'select', ob: true, op: [['', 'Escolha…'], ...gAtivos(a && a.gestor_id)] },
+      { k: 'prazo', rot: 'Prazo', tipo: 'date', ob: true },
+      { k: 'unidade', rot: 'Unidade', tipo: 'select', op: [['', 'Todas ou não se aplica'], ...unidades.map(u => [u.sigla, u.nome])] },
+      { k: 'motivo', rot: 'Motivo ou decisão que gerou a ação', inteiro: true, attrs: 'maxlength="300" placeholder="Ex.: reunião de dezembro do Comitê"' }
+    ],
+    html: gestores.length ? '' : '<p class="alerta aviso" style="margin:10px 0 0;font-size:12.5px">Nenhum gestor cadastrado. Marque os membros do Comitê em Usuários ou cadastre em Técnicos, gestores e unidades.</p>' });
+  if (!v) return;
+  const linha = { oque: v.oque, motivo: v.motivo, gestor_id: v.gestor_id, prazo: v.prazo, unidade: v.unidade || null };
+  const { data, error } = a ? await sb.from('acoes_comite').update(linha).eq('id', a.rid).select('id') : await sb.from('acoes_comite').insert(linha).select('id');
+  if (error || !data.length) return toast(error ? traduzErro(error) : 'Você não pode alterar esta ação.', 'erro', 6000);
+  toast(a ? 'Ação atualizada.' : 'Ação criada.', 'ok');
+  await atualizar(false);
+}
+
+// ── Atribuir ações de investigação: a ação continua na NIAT ou no 5 Porquês; aqui só se diz qual gestor responde ──
+async function atribuir() {
+  const b = $('b-ligar'); b.disabled = true;
+  let rels, ligadas;
+  try {
+    const [r, l] = await Promise.all([SST.todasLinhas(() => sb.from('relatorios').select('id,tipo,numero,unidade,situacao,dados')), sb.from('acoes_gestor').select('relatorio_id,chave')]);
+    if (r.error || l.error) throw r.error || l.error;
+    rels = r.data; ligadas = new Set(l.data.map(x => x.relatorio_id + '|' + x.chave));
+  } catch (e) { return toast(traduzErro(e), 'erro'); } finally { b.disabled = false; }
+  // sugere o gestor quando o nome dele está em "quem irá fazer"; nome curto só vale se for de um gestor só
+  const nomes = gestores.filter(g => g.ativo).map(g => ({ id: g.id, n: norm(g.nome).replace(/\s+/g, ' ') }));
+  const sugerir = quem => {
+    for (const p of partesQuem(quem).map(x => norm(x).replace(/\s+/g, ' '))) {
+      const igual = nomes.filter(g => g.n === p), ini = nomes.filter(g => g.n.startsWith(p + ' ') || p.startsWith(g.n + ' '));
+      const c = igual.length ? igual : ini; if (c.length === 1) return c[0].id;
+    }
+    return '';
+  };
+  const lista = rels.filter(r => r.situacao !== 'cancelado').flatMap(r => ACOES.doRelatorio(r).filter(a => ['pendente', 'andamento'].includes(a.status) && !ligadas.has(r.id + '|' + a.chave)).map(a => ({ ...a, r, sug: sugerir(a.quem) })))
+    .sort((x, y) => !!y.sug - !!x.sug || y.numero.localeCompare(x.numero));
+  if (!lista.length) return toast('Todas as ações abertas de investigação já têm gestor.', 'ok');
+  if (!gestores.some(g => g.ativo)) return toast('Cadastre os gestores antes, em Usuários (Comitê) ou em Técnicos, gestores e unidades.', 'erro', 6000);
+  const op = s => `<option value="">Sem gestor</option>${gestores.filter(g => g.ativo).map(g => `<option value="${g.id}" ${g.id === s ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')}`;
+  let escolhas = [];
+  const comSug = lista.filter(a => a.sug).length;
+  const ok = await MOD.janela({ titulo: 'Atribuir ações de investigação', largo: true, botao: 'Atribuir', campos: [],
+    html: `<p style="margin:0 0 8px;font-size:13px">Ações abertas de NIAT e 5 Porquês que ainda não têm gestor. A ação continua no relatório; aqui você só indica quem responde por ela.${comSug ? ` Em ${comSug}, o gestor já vem sugerido porque o nome dele está em “quem irá fazer”: confira antes de atribuir.` : ''}</p>
+      <input type="search" id="lig-busca" placeholder="Buscar ação, pessoa ou relatório" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cfd5dd;border-radius:6px;font:inherit;font-size:13px;margin-bottom:6px">
+      <div id="lig-lista">${lista.map((a, i) => `<div class="lig ${a.sug ? 'sug' : ''}" data-i="${i}"><div>${esc(a.oque)}<small>${esc(a.numero)} · quem irá fazer: ${esc(a.quem || 'não informado')} · prazo: ${esc(a.prazo || 'não informado')}</small></div><select aria-label="Gestor">${op(a.sug)}</select></div>`).join('')}</div>`,
+    aoAbrir: d => { d.querySelector('#lig-busca').oninput = e => { const t = norm(e.target.value).split(/\s+/).filter(Boolean); d.querySelectorAll('.lig').forEach(x => { const a = lista[+x.dataset.i], txt = norm([a.oque, a.quem, a.numero].join(' ')); x.hidden = !t.every(y => txt.includes(y)); x.style.display = x.hidden ? 'none' : ''; }); }; },
+    validar: (_, d) => { escolhas = [...d.querySelectorAll('.lig')].map(x => ({ a: lista[+x.dataset.i], g: x.querySelector('select').value })).filter(x => x.g); return !escolhas.length && 'Escolha o gestor de pelo menos uma ação.'; } });
+  if (!ok) return;
+  let feitas = 0;
+  try {
+    const linhas = [];
+    for (const { a, g } of escolhas) linhas.push({ relatorio_id: a.r.id, chave: await ACOES.garantirChave(a.r, a.chave), gestor_id: g });
+    const { error } = await sb.from('acoes_gestor').insert(linhas); if (error) throw error;
+    feitas = linhas.length;
+  } catch (e) { toast(traduzErro(e), 'erro', 6000); }
+  if (feitas) toast(`${feitas} ação(ões) atribuída(s).`, 'ok');
+  await atualizar(false);
+}
+async function trocarGestor(a) {
+  const v = await MOD.janela({ titulo: 'Gestor desta ação', botao: 'Salvar', valores: { gestor_id: a.gestor_id },
+    campos: [{ k: 'gestor_id', rot: 'Gestor responsável', tipo: 'select', inteiro: true, op: [['', 'Tirar do plano dos gestores'], ...gAtivos(a.gestor_id)] }],
+    html: `<p style="margin:8px 0 0;font-size:12.5px;color:var(--cinza)">${esc(a.numero)}: ${esc(a.oque)}. A ação continua no relatório de origem.</p>` });
+  if (!v || v.gestor_id === a.gestor_id) return;
+  const q = v.gestor_id ? sb.from('acoes_gestor').update({ gestor_id: v.gestor_id }) : sb.from('acoes_gestor').delete();
+  const { error } = await q.eq('relatorio_id', a.rid).eq('chave', a.chave);
+  if (error) return toast(traduzErro(error), 'erro');
+  toast(v.gestor_id ? 'Gestor trocado.' : 'Ação retirada do plano dos gestores.', 'ok'); await atualizar(false);
+}
+const extraLinha = a => a.edita ? `<button type="button" class="edit-l" data-ed="${esc(chaveDe(a))}">Editar ação</button>`
+  : admin && a.area === 'investigacao' ? `<button type="button" class="edit-l" data-ed="${esc(chaveDe(a))}">Trocar gestor</button>` : '';
+$('t-acoes').addEventListener('click', e => {
+  const b = e.target.closest('[data-ed]'); if (!b) return;
+  const a = acoes.find(x => chaveDe(x) === b.dataset.ed); a.tipo === 'comite' ? janelaAcao(a) : trocarGestor(a);
+});
+
+(async function () {
+  await iniciarPainel({ menu: 'acoesgestao', area: 'gestao', arquivo: 'acoes-gestores', tituloPDF: 'Ações dos Gestores', graficosPDF: true, extraLinha,
+    subTecnico: 'As ações atribuídas a você, com a origem de cada uma. Quando concluir, mude a situação aqui.' });
+  if (!perfil) return;
+  $('bl-cobrar').hidden = !admin;
+  podeCriar = perfil.comite;
+  const { data } = await sb.from('gestores').select('*').order('nome'); gestores = data || [];
+  $('b-nova').hidden = !podeCriar; $('b-ligar').hidden = !admin;
+  $('b-nova').onclick = () => janelaAcao(); $('b-ligar').onclick = atribuir;
+  if (podeCriar && SST.param('nova')) { history.replaceState(null, '', 'acoes-gestao.html'); janelaAcao(); }
+})();
+</script>
+</body>
+</html>
