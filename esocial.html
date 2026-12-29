@@ -80,8 +80,8 @@
 <script src="js/vendor/jszip.min.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229m"></script>
-<script src="js/modulos.js?v=20261229i"></script>
+<script src="js/app.js?v=20261229p"></script>
+<script src="js/modulos.js?v=20261229p"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
@@ -99,7 +99,7 @@ let eu, admin, cfg = {}, colabs = [], funcoes = [], riscos = [], epis = [], unid
 async function carregar() {
   const r = await Promise.all([
     sb.from('configuracao').select('valor').eq('chave', 'esocial').maybeSingle(),
-    sb.from('colaboradores').select('*').eq('ativo', true).order('nome'),
+    SST.todasLinhas(() => sb.from('colaboradores').select('*').eq('ativo', true)),
     sb.from('funcoes').select('*').order('nome'),
     sb.from('funcao_riscos').select('*').order('ordem'),
     sb.from('epis').select('*').order('nome'),
@@ -109,6 +109,7 @@ async function carregar() {
   const err = r.find(x => x.error); if (err) throw err.error;
   cfg = (r[0].data || {}).valor || {};
   [, colabs, funcoes, riscos, epis, unidades, kits] = r.map(x => x.data);
+  colabs.sort((a, b) => a.nome.localeCompare(b.nome));
 }
 const so = v => String(v || '').replace(/\D/g, '');
 const xe = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));

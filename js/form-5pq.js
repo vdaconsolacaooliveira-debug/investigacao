@@ -485,6 +485,7 @@ function mostrarMotivo() {
   try {
     await NOMES.carregar();
     ['tecnico', 'gerente'].forEach(k => NOMES.preparar(form.querySelector(`[data-f=${k}]`), k));
+    FUNC.ligar(form.querySelector('[data-f=envolvido]'), p => { const c = form.querySelector('[data-f=envolvido]'); c.value = p.nome; form.querySelector('[data-f=funcao]').value = p.funcao; c.dispatchEvent(new Event('input', { bubbles: true })); });
     const id = SST.param('id');
     if (id) {
       if (!(await carregar(id))) {

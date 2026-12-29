@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Funcionários — iSafe</title>
+<link rel="icon" href="img/favicon.png?v=2">
+<link rel="stylesheet" href="css/app.css?v=20261229m">
+<link rel="stylesheet" href="css/modulos.css?v=20261229i">
+<style>
+  .sst-main { max-width: 1280px; }
+  .solta { border: 2px dashed #c3ccd6; border-radius: 12px; background: #fbfcfd; padding: 30px 20px; text-align: center; color: #4b5563; font-size: 14px; }
+  .solta.sobre { border-color: var(--azul); background: var(--azul-claro); }
+  .solta b { display: block; font-size: 16px; color: var(--azul); margin-bottom: 4px; }
+  .nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 14px 0; }
+  .nums div { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 12px 14px; font-size: 12.5px; color: var(--cinza); }
+  .nums b { display: block; font-size: 22px; color: var(--azul); }
+  #previa h3 { font-size: 15px; color: var(--azul); margin: 18px 0 8px; }
+  #previa .rolar { max-height: 320px; overflow-y: auto; }
+  .tabela select { font: inherit; font-size: 12.5px; padding: 5px; border: 1px solid #cfd5dd; border-radius: 6px; width: 100%; max-width: 230px; }
+  .previa-pe { display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+  .previa-pe label { margin-right: auto; font-size: 13px; display: flex; gap: 8px; align-items: flex-start; max-width: 620px; }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+<main class="sst-main">
+  <div class="sst-titulo">
+    <div><h1>Funcionários</h1><p id="sub">Cadastro único, usado na NIAT, no 5 Porquês, no EPI e no eSocial. Atualize com a relação que sai do sistema.</p></div>
+    <button class="btn primario" type="button" id="b-importar"><i data-ic="upload"></i><span>Importar planilha</span></button>
+    <input type="file" id="arquivo" accept=".xls,.xlsx" hidden>
+  </div>
+  <div class="abas" id="abas">
+    <button data-aba="lista"><i data-ic="users"></i>Funcionários</button>
+    <button data-aba="empregadores"><i data-ic="building-2"></i>Empregadores</button>
+  </div>
+  <div id="carregando" class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div>
+
+  <section id="previa" hidden></section>
+
+  <section class="aba" id="aba-lista" hidden>
+    <div class="barra-acoes">
+      <input type="search" id="q" placeholder="Buscar nome, código ou cargo">
+      <select id="f-emp" aria-label="Empregador"><option value="">Todos os empregadores</option></select>
+      <select id="f-un" aria-label="Unidade"><option value="">Todas as unidades</option></select>
+      <select id="f-cargo" aria-label="Cargo"><option value="">Todos os cargos</option></select>
+      <select id="f-sit" aria-label="Situação"><option value="">Ativos</option><option value="sem">Ativos sem unidade</option><option value="saiu">Fora da relação</option></select>
+      <span class="esp"></span>
+      <button class="btn" type="button" id="b-csv"><i data-ic="download"></i><span>Excel</span></button>
+    </div>
+    <div class="sst-card tabela-wrap" id="tabela"></div>
+  </section>
+  <section class="aba" id="aba-empregadores" hidden>
+    <div class="alerta info">Cada empregador da relação vai para uma unidade do iSafe. Ao trocar a unidade aqui, vão junto os funcionários que estavam nela; quem teve a unidade ajustada um a um não muda.</div>
+    <div class="sst-card tabela-wrap" id="t-emp"></div>
+  </section>
+</main>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229p"></script>
+<script src="js/modulos.js?v=20261229p"></script>
+<script src="js/funcionarios.js?v=20261229p"></script>
+<script>
+const { sb, esc, toast, traduzErro } = SST, $ = id => document.getElementById(id), norm = MOD.norm;
+let eu, pessoas = [], funcoes = {}, emps = [], unidades = [], limite = 200, rel = null;
+const un = s => (unidades.find(u => u.sigla === s) || {}).nome || s || '';
+const empNome = c => (emps.find(e => e.codigo === c) || {}).nome || '';
+const opUn = atual => `<option value="">Sem unidade</option>${unidades.map(u => `<option value="${esc(u.sigla)}" ${u.sigla === atual ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}`;
+
+async function carregar() {
+  const [p, f, e, u] = await Promise.all([SST.todasLinhas(() => sb.from('colaboradores').select('id,nome,empregador,matricula,cbo,funcao_id,nascimento,admissao,unidade,ativo,desligamento,saiu_em')),
+    SST.todasLinhas(() => sb.from('funcoes').select('id,nome')), sb.from('empregadores').select('*'), sb.from('unidades').select('*').eq('ativa', true).order('ordem')]);
+  const er = [p, f, e, u].find(x => x.error); if (er) throw er.error;
+  funcoes = Object.fromEntries(f.data.map(x => [x.id, x.nome]));
+  pessoas = p.data.map(x => ({ ...x, cargo: funcoes[x.funcao_id] || '' })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  emps = e.data.sort((a, b) => a.codigo - b.codigo || a.nome.localeCompare(b.nome)); unidades = u.data;
+  const op = (id, ops) => { const s = $(id), v = s.value; s.innerHTML = s.options[0].outerHTML + ops; s.value = v; if (s.selectedIndex < 0) s.value = ''; };
+  op('f-emp', emps.map(x => `<option value="${esc(x.codigo)}">${esc(x.codigo)} · ${esc(x.nome)}</option>`).join(''));
+  op('f-un', unidades.map(x => `<option value="${esc(x.sigla)}">${esc(x.nome)}</option>`).join(''));
+  op('f-cargo', [...new Set(pessoas.map(x => x.cargo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')).map(c => `<option>${esc(c)}</option>`).join(''));
+}
+function filtradas() {
+  const t = norm($('q').value).split(/\s+/).filter(Boolean), [e, u, c, s] = ['f-emp', 'f-un', 'f-cargo', 'f-sit'].map(i => $(i).value);
+  return pessoas.filter(p => (s === 'saiu' ? !p.ativo : p.ativo) && (s !== 'sem' || !p.unidade) && (!e || p.empregador === e) && (!u || p.unidade === u) && (!c || p.cargo === c)
+    && t.every(x => norm([p.nome, p.matricula, p.cargo].join(' ')).includes(x)));
+}
+function desenhar() {
+  const l = filtradas(), ativos = pessoas.filter(p => p.ativo).length;
+  $('sub').textContent = pessoas.length ? `${ativos.toLocaleString('pt-BR')} ativos. Cadastro único, usado na NIAT, no 5 Porquês, no EPI e no eSocial.` : 'Cadastro único, usado na NIAT, no 5 Porquês, no EPI e no eSocial. Atualize com a relação que sai do sistema.';
+  $('tabela').innerHTML = !pessoas.length ? '<div class="vazio-p">Nenhum funcionário ainda. Clique em “Importar planilha” e escolha a relação como ela sai do sistema. Antes de gravar, você confere o que foi lido.</div>'
+    : !l.length ? '<div class="vazio-p">Ninguém neste filtro.</div>' : `<table class="tabela"><thead><tr><th>Funcionário</th><th>Cargo</th><th>Empregador</th><th>Unidade</th><th>Admissão</th></tr></thead><tbody>
+    ${l.slice(0, limite).map(p => `<tr data-p="${p.id}" style="cursor:default"><td><b>${esc(p.nome)}</b><span class="sub">${[p.matricula && 'Cód. ' + esc(p.matricula), p.nascimento && 'nasc. ' + SST.dataBR(p.nascimento), !p.ativo && (p.saiu_em ? 'fora da relação de ' + SST.dataBR(p.saiu_em) : p.desligamento ? 'desligado em ' + SST.dataBR(p.desligamento) : 'inativo')].filter(Boolean).join(' · ')}</span></td>
+      <td>${esc(p.cargo || '—')}${p.cbo ? `<span class="sub">CBO ${esc(p.cbo)}</span>` : ''}</td><td>${esc(empNome(p.empregador) || '—')}</td>
+      <td><select data-un aria-label="Unidade de ${esc(p.nome)}">${opUn(p.unidade)}</select></td><td>${p.admissao ? SST.dataBR(p.admissao) : '—'}</td></tr>`).join('')}</tbody></table>
+    <div class="rodape-lista">${l.length > limite ? `Mostrando ${limite} de ${l.length.toLocaleString('pt-BR')}. <button type="button" class="btn pequeno" id="mais">Mostrar mais</button>` : `${l.length.toLocaleString('pt-BR')} ${l.length === 1 ? 'funcionário' : 'funcionários'}`}</div>`;
+  if ($('mais')) $('mais').onclick = () => { limite += 300; desenhar(); };
+  $('tabela').querySelectorAll('[data-un]').forEach(s => s.onchange = async () => {
+    const p = pessoas.find(x => x.id === s.closest('tr').dataset.p), { error } = await sb.from('colaboradores').update({ unidade: s.value || null }).eq('id', p.id);
+    if (error) { s.value = p.unidade || ''; return toast(traduzErro(error), 'erro'); }
+    p.unidade = s.value || null; toast('Unidade salva.', 'ok'); desenharEmps();
+  });
+}
+function desenharEmps() {
+  $('t-emp').innerHTML = !emps.length ? '<div class="vazio-p">Os empregadores aparecem aqui depois da primeira importação.</div>' : `<table class="tabela"><thead><tr><th>Empregador</th><th>Ativos</th><th>Unidade no iSafe</th></tr></thead><tbody>
+    ${emps.map(e => `<tr data-e="${esc(e.codigo)}" style="cursor:default"><td><b>${esc(e.nome)}</b><span class="sub">Cód. ${esc(e.codigo)}</span></td><td>${pessoas.filter(p => p.ativo && p.empregador === e.codigo).length}</td><td><select aria-label="Unidade de ${esc(e.nome)}">${opUn(e.unidade)}</select></td></tr>`).join('')}</tbody></table>`;
+  $('t-emp').querySelectorAll('select').forEach(s => s.onchange = async () => {
+    const { data, error } = await sb.rpc('unidade_do_empregador', { p_codigo: s.closest('tr').dataset.e, p_unidade: s.value });
+    if (error) { toast(traduzErro(error), 'erro'); } else toast(`Unidade salva para ${data} funcionário(s).`, 'ok');
+    await carregar(); desenhar(); desenharEmps();
+  });
+}
+
+// ── Importação: ler, conferir e só então gravar ──
+async function importar(arq) {
+  if (!arq) return;
+  if (!/\.xlsx?$/i.test(arq.name)) return toast('Escolha a planilha (.xls ou .xlsx).', 'erro');
+  mostrarPrevia('<div class="carregando" style="min-height:200px"><div><div class="giro"></div>Lendo a planilha…</div></div>');
+  try {
+    rel = await FUNC.ler(arq); rel.arquivo = arq.name;
+    rel.empregadores.forEach(e => { const a = emps.find(x => x.codigo === e.codigo); e.unidade = a ? a.unidade || '' : FUNC.sugerirUnidade(e.nome, unidades); e.novo = !a; });
+    await conferir();
+  } catch (e) { fecharPrevia(); toast(e.message && !e.code ? e.message : traduzErro(e), 'erro', 8000); }
+}
+const chamar = (gravar, saidas) => sb.rpc('importar_funcionarios', { p_empregadores: rel.empregadores.map(({ codigo, nome, unidade }) => ({ codigo, nome, unidade })), p_lista: rel.pessoas, p_emissao: rel.emissao || null, p_saidas: saidas, p_gravar: gravar });
+function mostrarPrevia(h) { $('abas').hidden = true; document.querySelectorAll('.aba').forEach(a => a.hidden = true); $('b-importar').hidden = true; $('previa').hidden = false; $('previa').innerHTML = h; }
+function fecharPrevia() { rel = null; $('previa').hidden = true; $('previa').innerHTML = ''; $('abas').hidden = false; $('b-importar').hidden = false; mostrarAba('lista'); }
+
+async function conferir() {
+  const impede = rel.avisos.filter(a => a.impede), graves = rel.avisos.filter(a => a.grave), leves = rel.avisos.filter(a => !a.grave);
+  let r = null;
+  if (!impede.length) { const x = await chamar(false, true); if (x.error) throw x.error; r = x.data; }
+  const n = v => v.toLocaleString('pt-BR'), ex = r ? r.linhas.map(x => ({ ...x, p: rel.pessoas[x.n - 1] })) : [];
+  const bloco = (tit, l, linha, cab) => l.length ? `<h3>${tit} (${n(l.length)})</h3><div class="sst-card tabela-wrap rolar"><table class="tabela"><thead><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${l.slice(0, 300).map(linha).join('')}</tbody></table>${l.length > 300 ? `<div class="rodape-lista">Mostrando 300 de ${n(l.length)}.</div>` : ''}</div>` : '';
+  const lp = x => `<tr style="cursor:default"><td><b>${esc(x.p.nome)}</b><span class="sub">Cód. ${esc(x.p.codigo)}</span></td><td>${esc(x.p.cargo)}</td><td>${esc(rel.empregadores.find(e => e.codigo === x.p.empregador).nome)}</td><td>${SST.dataBR(x.p.admissao)}</td>${x.st === 'novo' ? '' : `<td>${esc(x.mud.join(', ') || '—')}</td>`}</tr>`;
+  const cabP = ['Funcionário', 'Cargo', 'Empregador', 'Admissão'], muitas = r && r.sairam > 20 && r.sairam > r.total * .1;
+  mostrarPrevia(`<div class="alerta ${graves.length ? 'aviso' : 'info'}"><b>Confira antes de gravar.</b> ${esc(rel.arquivo)}${rel.emissao ? `, emitido em ${SST.dataBR(rel.emissao)}` : ''}: ${n(rel.pessoas.length)} funcionários em ${rel.empregadores.length} ${rel.empregadores.length === 1 ? 'lista' : 'listas'}. ${graves.length ? '' : rel.totalImpresso !== null ? 'Todos os totais do arquivo conferem. ' : ''}Nada foi gravado ainda.
+    ${graves.length ? '<br><b>O arquivo não confere:</b><br>' + graves.slice(0, 15).map(a => '• ' + esc(a.txt)).join('<br>') : ''}</div>
+    ${r ? `<div class="nums"><div><b>${n(r.novos)}</b>novos</div><div><b>${n(r.alterados)}</b>com alteração</div><div><b>${n(r.iguais)}</b>sem mudança</div>${r.voltaram ? `<div><b>${n(r.voltaram)}</b>voltaram</div>` : ''}<div><b>${n(r.sairam)}</b>fora da relação</div></div>` : ''}
+    <h3>Listas do arquivo</h3><p style="margin:0 0 8px;font-size:13px;color:var(--cinza)">Indique a unidade do iSafe de cada empregador. As parecidas já vêm sugeridas; sem unidade, os funcionários entram mesmo assim.</p>
+    <div class="sst-card tabela-wrap"><table class="tabela"><thead><tr><th>Empregador</th><th>Lidos</th><th>Total no arquivo</th><th>Unidade no iSafe</th></tr></thead><tbody>${rel.empregadores.map((e, i) => `<tr style="cursor:default"><td><b>${esc(e.nome)}</b><span class="sub">Cód. ${esc(e.codigo)}</span></td><td>${n(e.lidos)}</td><td>${e.impressos === null ? '—' : e.impressos === e.lidos ? `<span class="marca-st ok">${n(e.impressos)}</span>` : `<span class="marca-st ruim">${n(e.impressos)}</span>`}</td><td><select data-i="${i}" aria-label="Unidade de ${esc(e.nome)}">${opUn(e.unidade)}</select></td></tr>`).join('')}</tbody></table></div>
+    ${leves.length ? `<h3>Avisos da leitura (${leves.length})</h3><div class="sst-card" style="padding:12px 16px;font-size:13px">${leves.slice(0, 30).map(a => `Linha ${a.num}: ${esc(a.txt)}`).join('<br>')}${leves.length > 30 ? `<br>e mais ${leves.length - 30}` : ''}</div>` : ''}
+    ${r ? bloco('Fora da relação', r.lista_saida, x => `<tr style="cursor:default"><td><b>${esc(x.nome)}</b><span class="sub">Cód. ${esc(x.codigo)}</span></td><td>${esc((rel.empregadores.find(e => e.codigo === x.empregador) || {}).nome)}</td></tr>`, ['Funcionário', 'Empregador'])
+      + bloco('Voltaram', ex.filter(x => x.st === 'voltou'), lp, [...cabP, 'O que muda']) + bloco('Com alteração', ex.filter(x => x.st === 'alterado'), lp, [...cabP, 'O que muda']) + bloco('Novos', ex.filter(x => x.st === 'novo'), lp, cabP) : ''}
+    ${r && r.fora ? `<p style="font-size:13px;color:var(--cinza)">${n(r.fora)} funcionário(s) de empregadores que não estão neste arquivo continuam ativos.</p>` : ''}
+    <div class="previa-pe">${r && r.sairam ? `<label><input type="checkbox" id="saidas" ${muitas ? '' : 'checked'}><span>Tirar dos ativos os ${n(r.sairam)} que não estão nesta relação. O histórico deles é mantido.${muitas ? ' <b>São muitos: confira se o arquivo está completo antes de marcar.</b>' : ''}</span></label>` : ''}
+      <button class="btn" type="button" id="p-nao">Cancelar</button><button class="btn primario" type="button" id="p-sim" ${impede.length ? 'disabled' : ''}>Gravar ${n(rel.pessoas.length)} funcionários</button></div>`);
+  $('previa').querySelectorAll('select[data-i]').forEach(s => s.onchange = () => { rel.empregadores[+s.dataset.i].unidade = s.value; });
+  $('p-nao').onclick = fecharPrevia;
+  $('p-sim').onclick = async () => {
+    if (graves.length && !confirm('O arquivo não confere com os totais dele mesmo. Gravar mesmo assim?')) return;
+    const b = $('p-sim'), saidas = !!($('saidas') && $('saidas').checked); b.disabled = true; $('p-nao').disabled = true; b.textContent = 'Gravando…';
+    const { data, error } = await chamar(true, saidas);
+    if (error) { b.disabled = false; $('p-nao').disabled = false; b.textContent = 'Tentar de novo'; return toast(traduzErro(error), 'erro', 8000); }
+    fecharPrevia(); toast(`Funcionários gravados: ${n(data.novos)} novos, ${n(data.alterados + data.voltaram)} atualizados, ${n(saidas ? data.sairam : 0)} fora da relação.`, 'ok', 7000);
+    await carregar(); desenhar(); desenharEmps();
+  };
+  scrollTo(0, 0);
+}
+function mostrarAba(a) { document.querySelectorAll('#abas [data-aba]').forEach(b => b.classList.toggle('ativa', b.dataset.aba === a)); document.querySelectorAll('.aba').forEach(s => s.hidden = s.id !== 'aba-' + a); }
+
+(async function () {
+  try { eu = await SST.exigirLogin({ admin: true }); } catch (e) { return; }
+  await SST.barra(eu, 'funcionarios');
+  try { await carregar(); } catch (e) { $('carregando').innerHTML = `<div class="vazio">${esc(traduzErro(e))}</div>`; return; }
+  document.querySelectorAll('#abas [data-aba]').forEach(b => b.onclick = () => mostrarAba(b.dataset.aba));
+  ['q', 'f-emp', 'f-un', 'f-cargo', 'f-sit'].forEach(i => $(i).oninput = () => { limite = 200; desenhar(); });
+  $('b-importar').onclick = () => $('arquivo').click();
+  $('arquivo').onchange = () => { const a = $('arquivo').files[0]; $('arquivo').value = ''; importar(a); };
+  $('b-csv').onclick = () => MOD.csv(`funcionarios-${SST.hojeISO()}.csv`, ['Código', 'Nome', 'Cargo', 'CBO', 'Empregador', 'Unidade', 'Nascimento', 'Admissão', 'Situação'],
+    filtradas().map(p => [p.matricula, p.nome, p.cargo, p.cbo, empNome(p.empregador), un(p.unidade), SST.dataBR(p.nascimento), SST.dataBR(p.admissao), p.ativo ? 'Ativo' : 'Fora da relação']));
+  $('carregando').remove(); mostrarAba('lista'); desenhar(); desenharEmps();
+})();
+</script>
+</body>
+</html>
