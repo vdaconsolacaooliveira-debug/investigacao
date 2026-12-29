@@ -82,12 +82,20 @@
     <button class="btn primario" type="button" id="ck-novo">+ Novo checklist</button>
   </div>
   <div id="checklists"><div class="carregando" style="min-height:120px"><div><div class="giro"></div>Carregando…</div></div></div>
+
+  <div class="secao-cfg" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+    <div><h2>Cópia de segurança</h2><p id="bk-estado">Baixa um arquivo .zip com todos os dados e fotos desta empresa. Contém dados pessoais: guarde em local restrito.</p></div>
+    <button class="btn" type="button" id="b-backup">Baixar cópia</button>
+  </div>
 </main>
 
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js"></script>
-<script src="js/config.js"></script>
-<script src="js/app.js?v=20261218b"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229"></script>
+<script src="js/vendor/jszip.min.js"></script>
+<script src="js/modulos.js?v=20261229"></script>
+<script src="js/backup.js?v=20261229"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 let grupos = [];
@@ -383,6 +391,15 @@ document.getElementById('ck-novo').onclick = async () => {
   let eu;
   try { eu = await SST.exigirLogin({ admin: true }); } catch (e) { return; }
   await SST.barra(eu, 'config');
+  $('b-backup').onclick = async () => {
+    const b = $('b-backup'), e = $('bk-estado'); b.disabled = true;
+    try {
+      const r = await BACKUP.gerar(t => { e.textContent = t; });
+      MOD.baixar(`isafe-copia-${SST.hojeISO()}.zip`, r.blob);
+      e.textContent = `Cópia baixada, com ${r.fotos} foto(s) ou arquivo(s). Contém dados pessoais: guarde em local restrito.`;
+    } catch (x) { e.textContent = 'A cópia não foi concluída e nenhum arquivo foi baixado.'; toast('Cópia de segurança: ' + traduzErro(x), 'erro', 8000); }
+    b.disabled = false;
+  };
   try { await Promise.all([carregarListas(), carregar(), carregarChecklists()]); } catch (e) { toast(traduzErro(e), 'erro'); }
 })();
 </script>

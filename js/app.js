@@ -424,8 +424,55 @@
     limpar(aoMudar) { this.sujo = false; aoMudar && aoMudar(false); }
   };
 
+  // ── Gravação com aviso: não passa por cima do que outra pessoa salvou ──
+  // Só grava se o registro ainda estiver na versão que foi aberta (atualizado_em).
+  // Se mudou nesse meio-tempo, pergunta o que fazer. Devolve a linha gravada ou null se nada foi salvo.
+  async function gravarVersao(tabela, id, linha, versao, campos, aoRecarregar) {
+    for (;;) {
+      let q = sb.from(tabela).update(linha).eq('id', id);
+      if (versao) q = q.eq('atualizado_em', versao);
+      const { data, error } = await q.select(campos + ',atualizado_em').maybeSingle();
+      if (error) throw error;
+      if (data) return data;
+      const { data: atual, error: e2 } = await sb.from(tabela).select('atualizado_em,atualizado_por').eq('id', id).maybeSingle();
+      if (e2) throw e2;
+      if (!atual) throw new Error('Este registro foi excluído ou não está mais com você.');
+      if (atual.atualizado_em === versao) throw new Error('Você não tem permissão para alterar este registro.');
+      const escolha = await avisoConflito(atual);
+      if (escolha === 'recarregar') { aoRecarregar(); location.reload(); return null; }
+      if (escolha !== 'sobrepor') { toast('Nada foi salvo. Suas alterações continuam na tela.', '', 5000); return null; }
+      versao = atual.atualizado_em;
+    }
+  }
+  async function avisoConflito(atual) {
+    const s = await sessao();
+    let quem = 'outra pessoa';
+    if (s && atual.atualizado_por === s.user.id) quem = 'você, em outra aba ou aparelho';
+    else if (atual.atualizado_por) {
+      const { data } = await sb.from('equipe').select('nome').eq('id', atual.atualizado_por).limit(1);
+      if (data && data[0] && data[0].nome) quem = data[0].nome;
+    }
+    return new Promise(res => {
+      const d = document.createElement('dialog');
+      d.className = 'dlg';
+      d.innerHTML = `<div class="dlg-cab"><h3>Este registro mudou enquanto você editava</h3></div>
+        <div class="dlg-corpo"><p style="margin:0 0 10px">Última gravação: <b>${esc(quem)}</b>, em ${dataHoraBR(atual.atualizado_em)}.</p>
+        <p style="margin:0 0 10px">Se você salvar por cima, o que foi gravado nesse meio-tempo será substituído pelo que está na sua tela.</p>
+        <p style="margin:0">Se abrir a versão atual, o que você digitou e não salvou será perdido.</p></div>
+        <div class="dlg-rod" style="flex-wrap:wrap"><button type="button" class="btn" data-v="sobrepor">Salvar por cima</button>
+        <button type="button" class="btn" data-v="recarregar">Abrir a versão atual</button>
+        <button type="button" class="btn primario" data-v="">Voltar sem salvar</button></div>`;
+      document.body.appendChild(d);
+      const fechar = v => { d.close(); d.remove(); res(v); };
+      d.querySelectorAll('button').forEach(b => b.onclick = () => fechar(b.dataset.v));
+      d.addEventListener('cancel', e => { e.preventDefault(); fechar(''); });
+      d.showModal();
+      d.querySelector('.primario').focus();
+    });
+  }
+
   window.SST = {
-    sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param,
+    gravarVersao, sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param,
     traduzErro, toast, ic: (n, t) => window.ic(n, t), sessao, perfilAtual, exigirLogin, escolherEmpresa, gerenciarUsuarios, sair, barra, unidades, preencherUnidades,
     siglaDe, tecnicos, seqDe, campoNumero, LISTAS, opcoesListas, garantirOpcao, ETAPAS, opcoesEtapa, etiquetaEtapa, diasDesde, ICONES_GRUPO, iconeGrupo, STATUS_ACAO, hojeISO, situacaoAcao, novoId, opcoesStatus, ajustarConclusao, catalogoIshikawa, usuariosAtivos, seletorResponsavel, comprimirImagem, urlsFotos, lerCampos, escreverCampos, alteracoes
   };

@@ -94,9 +94,9 @@
 </main>
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js"></script>
-<script src="js/config.js"></script>
-<script src="js/app.js?v=20261218b"></script>
-<script src="js/modulos.js?v=20261218b"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229"></script>
+<script src="js/modulos.js?v=20261229"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
@@ -206,12 +206,24 @@ function validar() {
 async function salvar(silencioso) {
   insp.itens.forEach(x => { if (x.acao) { x.acao.quando = SST.dataBR(x.acao.prazo); SST.ajustarConclusao(x.acao); } });
   const b = $('b-salvar'); b.disabled = true;
-  const { error } = await sb.from('inspecoes').update({ itens: insp.itens, observacoes: $('f-obs').value, local: $('f-local').value.trim(), data: $('f-data').value || insp.data }).eq('id', insp.id);
-  b.disabled = false;
-  if (error) { toast('Não foi possível salvar: ' + traduzErro(error), 'erro', 6000); return false; }
+  try {
+    const atual = await SST.gravarVersao('inspecoes', insp.id, { itens: insp.itens, observacoes: $('f-obs').value, local: $('f-local').value.trim(), data: $('f-data').value || insp.data },
+      insp.atualizado_em, 'id', () => { sujo = false; });
+    if (!atual) return false;
+    insp.atualizado_em = atual.atualizado_em;
+  } catch (e) { toast('Não foi possível salvar: ' + traduzErro(e), 'erro', 6000); return false; }
+  finally { b.disabled = false; }
   sujo = false; $('salvo').textContent = 'Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   if (!silencioso) { const v = validar(); toast(v ? 'Salvo. Atenção: ' + v : `Inspeção ${insp.numero} salva.`, v ? 'erro' : 'ok', v ? 6000 : 3000); }
   return true;
+}
+async function mudarSituacao(situacao) {
+  try {
+    const atual = await SST.gravarVersao('inspecoes', insp.id, { situacao }, insp.atualizado_em, 'id', () => { sujo = false; });
+    if (!atual) return false;
+    insp.atualizado_em = atual.atualizado_em; insp.situacao = situacao;
+    return true;
+  } catch (e) { toast(traduzErro(e), 'erro'); return false; }
 }
 async function finalizar() {
   const ch = insp.itens.filter(x => (x.tipo || 'check') === 'check');
@@ -220,14 +232,12 @@ async function finalizar() {
   if (v) return toast(v, 'erro', 6000);
   if (semResp && !confirm(`${semResp} item(ns) do checklist sem resposta. Finalizar mesmo assim?`)) return;
   if (!(await salvar(true))) return;
-  const { error } = await sb.from('inspecoes').update({ situacao: 'finalizada' }).eq('id', insp.id);
-  if (error) return toast(traduzErro(error), 'erro');
-  insp.situacao = 'finalizada'; toast('Inspeção finalizada. As ações seguem no plano de ação.', 'ok', 4500); aplicarModo();
+  if (!(await mudarSituacao('finalizada'))) return; toast('Inspeção finalizada. As ações seguem no plano de ação.', 'ok', 4500); aplicarModo();
 }
 function aplicarModo() {
   const fin = insp.situacao === 'finalizada';
   $('b-finalizar').innerHTML = fin ? SST.ic('lock-open') + '<span>Reabrir</span>' : SST.ic('circle-check') + '<span>Finalizar</span>';
-  $('b-finalizar').onclick = fin ? async () => { const { error } = await sb.from('inspecoes').update({ situacao: 'aberta' }).eq('id', insp.id); if (error) return toast(traduzErro(error), 'erro'); insp.situacao = 'aberta'; aplicarModo(); } : finalizar;
+  $('b-finalizar').onclick = fin ? async () => { if (await mudarSituacao('aberta')) aplicarModo(); } : finalizar;
   $('num').innerHTML = esc(insp.numero) + (fin ? ' <span class="marca-st ok" style="font-family:inherit">finalizada</span>' : ' <span class="marca-st aviso" style="font-family:inherit">em andamento</span>');
   document.querySelectorAll('#b-apont, #b-elogio').forEach(b => b.hidden = fin || !podeEditar);
   $('b-salvar').hidden = !podeEditar; $('b-finalizar').hidden = !podeEditar; $('b-transferir').hidden = !podeEditar;
@@ -258,7 +268,7 @@ function aplicarModo() {
     const r = await MOD.transferir([{ id: insp.id, numero: insp.numero, responsavel: insp.responsavel }], 'inspecao');
     if (!r) return;
     insp.responsavel = r.novo;
-    if (eu.papel !== 'admin') setTimeout(() => location.href = 'inspecoes.html', 1200);
+    setTimeout(() => { if (eu.papel !== 'admin') location.href = 'inspecoes.html'; else location.reload(); }, 1200);
   };
   $('b-imprimir').onclick = async () => { if (sujo) await salvar(true); window.print(); };
   $('b-apont').onclick = () => { insp.itens.push({ id: SST.novoId(), tipo: 'avulso', texto: '', res: 'NC', acao: { id: SST.novoId(), oque: '', gestor_id: '', quem: '', prazo: '', status: 'pendente' }, fotos: [] }); marcarSujo(); desenharItens(); desenharResumo(); const l = $('itens').lastElementChild; l.scrollIntoView({ block: 'center' }); l.querySelector('[data-c=texto]').focus(); };

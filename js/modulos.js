@@ -203,7 +203,8 @@ window.MOD = (function () {
       const r = await transferir([data], 'relatorio');
       if (!r) return;
       if (perfil.papel !== 'admin') { setTimeout(() => location.href = 'relatorios.html', 1200); return; }
-      botaoTransferir(btn, registro, perfil, antesDe);
+      // a transferência grava o relatório: recarrega para seguir na versão atual
+      setTimeout(() => location.reload(), 1200);
     };
   }
 
