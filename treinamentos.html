@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Treinamentos — iSafe</title>
+<link rel="icon" href="img/favicon.png?v=2">
+<link rel="stylesheet" href="css/app.css?v=20261229m">
+<style>
+  .em-breve { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+  .em-breve h1 { margin: 0; font-size: clamp(56px, 11vw, 150px); line-height: 1.1; font-weight: 700; color: var(--azul); text-align: center; }
+  @media (max-width: 900px) { .em-breve { min-height: calc(100vh - 56px); min-height: calc(100dvh - 56px); } }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+
+<main class="em-breve"><h1>Em Breve</h1></main>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js?v=20261229q"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229q"></script>
+<script>
+(async () => {
+  const perfil = await SST.exigirLogin();
+  await SST.barra(perfil, 'treinamentos');
+})();
+</script>
+</body>
+</html>
