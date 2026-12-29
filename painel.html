@@ -54,7 +54,6 @@
 
   .st { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; white-space: nowrap; color: var(--text-primary); }
   .st i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-  .no-plano { font-size: 11px; color: var(--cinza); white-space: nowrap; }
 
   .acoes-f { display: flex; gap: 8px; flex-wrap: wrap; }
   .acoes-f select, .acoes-f input { font: inherit; font-size: 12px; padding: 6px 8px; border: 1px solid #cfd5dd; border-radius: 6px; }
@@ -190,6 +189,7 @@
 <script src="js/icones.js"></script>
 <script src="js/config.js?v=20261229"></script>
 <script src="js/app.js?v=20261229b"></script>
+<script src="js/acoes.js?v=20261229c"></script>
 <script>
 const { sb, esc, toast, traduzErro, CLASSIF, STATUS_ACAO } = SST;
 const $ = id => document.getElementById(id);
@@ -205,22 +205,18 @@ const nomeBonito = t => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase(
 
 // ── Dados ─────────────────────────────────────────────────────────
 function extrairAcoes(r) {
-  const d = r.dados || {};
-  const base = { rid: r.id, numero: r.numero, tipo: r.tipo, unidade: r.unidade, unidade_nome: r.unidade_nome,
-                 tecnico: r.responsavel, tecnico_nome: r.responsavel_nome || '—', classificacao: r.classificacao };
-  const out = [];
-  if (r.tipo === 'niat') (d.acoes || []).forEach((a, i) => {
-    if (!(a.oque || '').trim()) return;
-    out.push({ ...base, chave: a.id || 'i' + i, origem: 'Plano de ação', oque: a.oque, quem: a.quem || '', prazo: a.quando || '',
-               status: a.status || 'pendente', concluida_em: a.concluida_em || null });
-  });
-  // As ações do 5 Porquês são passadas para o plano de ação da NIAT: só a NIAT conta
+  const base = { unidade: r.unidade, unidade_nome: r.unidade_nome, tecnico: r.responsavel, tecnico_nome: r.responsavel_nome || '—', classificacao: r.classificacao };
+  const out = ACOES.doRelatorio(r).map(a => ({ ...base, ...a, origem: r.tipo === 'niat' ? 'Plano de ação' : '5 Porquês' }));
   out.forEach(a => { a.sit = SST.situacaoAcao(a); a.prazoISO = SST.dataISO(a.prazo); });
   return out;
 }
 function etapa(r) { return SST.ETAPAS[r.situacao] ? r.situacao : 'investigacao'; }
 // Aviso: marcada como concluída mas ainda com ação aberta
-function alertaEtapa(r, c) { return (r.situacao === 'concluido' && c.abertas) ? `<span class="etapa-desde longo">${c.abertas} ação(ões) ainda aberta(s)</span>` : ''; }
+// Na NIAT, conta também as ações do 5 Porquês dela
+function alertaEtapa(r, c) {
+  const n = c.abertas + relatorios.filter(x => x.niat_id === r.id).reduce((s, x) => s + contar(x._acoes).abertas, 0);
+  return (r.situacao === 'concluido' && n) ? `<span class="etapa-desde longo">${n} ação(ões) ainda aberta(s)</span>` : '';
+}
 function desdeTxt(r) {
   if (!['investigacao', 'aguardando', 'acoes'].includes(r.situacao)) return '';
   const d = SST.diasDesde(r.situacao_desde);
@@ -422,8 +418,8 @@ function tabelaRelatorios(rs) {
       <td>${SST.dataBR(r.data_ocorrencia) || '—'}</td>
       <td>${r.classificacao ? `<span class="etiqueta ${r.classificacao}">${CLASSIF[r.classificacao].curto}</span>` : '—'}</td>
       <td>${SST.etiquetaEtapa(r._etapa)}${desdeTxt(r)}${alertaEtapa(r, c)}</td>
-      <td>${r.tipo === '5pq' ? `<span class="no-plano">no plano de ação ${r.niat_numero ? 'da ' + esc(r.niat_numero) : 'da NIAT'}</span>` : barraProgresso(c)}</td>
-      <td class="num-r">${r.tipo === '5pq' ? '—' : c.atrasada ? `<b class="atr">${SST.ic('triangle-alert', 13)} ${c.atrasada}</b>` : '0'}</td>
+      <td>${barraProgresso(c)}</td>
+      <td class="num-r">${c.atrasada ? `<b class="atr">${SST.ic('triangle-alert', 13)} ${c.atrasada}</b>` : '0'}</td>
       <td>${proximoPrazo(r._acoes)}</td></tr>`).join('')}
     </tbody></table>`;
 }
@@ -483,20 +479,7 @@ async function mudarStatus(sel) {
     return desenhar();
   }
   try {
-    const { data, error } = await sb.from('relatorios').select('tipo,dados').eq('id', rid).single();
-    if (error) throw error;
-    const d = data.dados || {};
-    let alvo = null;
-    if (data.tipo === 'niat') {
-      (d.acoes || []).forEach((a, i) => { if ((a.id || 'i' + i) === chave) alvo = a; });
-    } else {
-      (d.cadeias || []).forEach((c, ci) => c.forEach((l, li) => { if ((l.id || `c${ci}_${li}`) === chave) alvo = l; }));
-    }
-    if (!alvo) throw new Error('Ação não encontrada. O relatório pode ter sido alterado; recarregue a página.');
-    alvo.status = novo; SST.ajustarConclusao(alvo);
-    if (!alvo.id) alvo.id = SST.novoId();
-    const { error: e2 } = await sb.from('relatorios').update({ dados: d }).eq('id', rid);
-    if (e2) throw e2;
+    const d = await ACOES.mudarStatus(rid, chave, novo);
     const r = relatorios.find(x => x.id === rid);
     r.dados = d; r._acoes = extrairAcoes(r); r._etapa = etapa(r);
     toast(`Ação marcada como "${STATUS_ACAO[novo].rotulo}".`, 'ok');
