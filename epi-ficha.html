@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ficha de EPI — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
-<link rel="stylesheet" href="css/app.css?v=20261218b">
-<link rel="stylesheet" href="css/modulos.css">
+<link rel="stylesheet" href="css/app.css?v=20261229f">
+<link rel="stylesheet" href="css/modulos.css?v=20261229f">
 <style>
   .sst-main { max-width: 1060px; }
   .folha { padding: 26px 30px; }
@@ -33,6 +33,25 @@
     table.ficha th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     @page { margin: 14mm; }
   }
+  @media screen and (max-width: 760px) {
+    .folha { padding: 16px 14px; }
+    .cab-ficha { flex-wrap: wrap; gap: 10px; }
+    .cab-ficha .cod { margin-left: 0; text-align: left; }
+    .dados { grid-template-columns: 1fr 1fr; }
+    .assinaturas { gap: 16px; }
+    table.ficha, table.ficha tbody { display: block; }
+    table.ficha thead { display: none; }
+    table.ficha tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--borda); }
+    table.ficha td { display: block; position: relative; border: 0; padding: 4px 0 4px 112px; min-height: 26px; text-align: left !important; }
+    table.ficha td::before { position: absolute; left: 0; top: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--cinza); }
+    table.ficha td:nth-child(1)::before { content: 'Data'; }
+    table.ficha td:nth-child(2)::before { content: 'EPI'; }
+    table.ficha td:nth-child(3)::before { content: 'CA'; }
+    table.ficha td:nth-child(4)::before { content: 'Qtd.'; }
+    table.ficha td:nth-child(5)::before { content: 'Motivo'; }
+    table.ficha td:nth-child(6)::before { content: 'Confirmação'; }
+    table.ficha.dev td:nth-child(6)::before { content: 'Destino'; }
+  }
 </style>
 </head>
 <body class="sst-app">
@@ -48,7 +67,7 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229d"></script>
+<script src="js/app.js?v=20261229f"></script>
 <script src="js/modulos.js?v=20261229"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
@@ -73,6 +92,7 @@ async function carregar(id) {
   }
 }
 
+let eu;
 function confirmacao(e) {
   if (e.assinatura === 'tela') return e.arquivo && urls[e.arquivo] ? `<img class="assin-img" src="${urls[e.arquivo]}" alt="Assinatura"><div class="conf">assinado na tela · ${SST.dataHoraBR(e.criado_em)}</div>` : '<span class="conf">assinatura na tela</span>';
   if (e.assinatura === 'senha') return `<div style="font-size:12px;font-weight:600;color:var(--verde)">Confirmado com senha pessoal</div><div class="conf">${SST.dataHoraBR(e.validado_em || e.criado_em)}</div>`;
@@ -89,7 +109,7 @@ function desenhar(reciboId) {
       ${i === 0 ? `<td rowspan="${e.itens.length}">${SST.dataBR(e.data)}</td>` : ''}
       <td>${esc(it.nome)}</td><td>${esc(it.ca || '—')}</td><td style="text-align:center">${it.qtd || 1}</td><td>${esc(it.motivo || '')}</td>
       ${i === 0 ? `<td rowspan="${e.itens.length}">${confirmacao(e)}<div class="conf">entregue por ${esc(e.entregue_por_nome || '—')}</div></td>` : ''}</tr>`).join('')).join('');
-  const dev = !reciboId && devols.length ? `<div class="secao-t" style="margin-top:22px">Devoluções e trocas</div><table class="ficha"><thead><tr><th>Data</th><th>EPI</th><th>CA</th><th>Qtd.</th><th>Motivo</th><th>Destino</th></tr></thead><tbody>
+  const dev = !reciboId && devols.length ? `<div class="secao-t" style="margin-top:22px">Devoluções e trocas</div><table class="ficha dev"><thead><tr><th>Data</th><th>EPI</th><th>CA</th><th>Qtd.</th><th>Motivo</th><th>Destino</th></tr></thead><tbody>
     ${devols.map(d => `<tr><td>${SST.dataBR(d.data)}</td><td>${esc(d.epi_nome)}</td><td>${esc(d.ca || '—')}</td><td style="text-align:center">${d.quantidade}</td><td>${esc(d.motivo)}</td><td>${{ descarte: 'Descarte', estoque: 'Voltou ao estoque', higienizacao: 'Higienização' }[d.destino]}</td></tr>`).join('')}</tbody></table>` : '';
   const termo = (so[so.length - 1] || {}).termo || 'Declaro que recebi gratuitamente os EPIs relacionados, fui orientado(a) sobre o uso adequado, guarda e conservação, e me comprometo a usá-los conforme a NR-6.';
   $('folha').innerHTML = `
@@ -155,7 +175,6 @@ async function devolver() {
 }
 
 (async function () {
-  let eu;
   try { eu = await SST.exigirLogin(); } catch (e) { return; }
   await SST.barra(eu, 'epi');
   const id = SST.param('c'), recibo = SST.param('recibo');

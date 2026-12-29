@@ -472,6 +472,48 @@
     });
   }
 
+  // ── Tabelas sem rolagem lateral: compacta e, se ainda não couber, uma linha por cartão (css/app.css) ──
+  function rotular(tab) {
+    const ths = tab.tHead ? [...tab.tHead.rows[0]?.cells || []].map(th => th.textContent.trim()) : [];
+    for (const corpo of tab.tBodies) for (const tr of corpo.rows) {
+      if ([...tr.cells].some(td => td.colSpan > 1)) continue;
+      [...tr.cells].forEach((td, i) => {
+        if (ths[i]) td.dataset.rot = ths[i];
+        td.classList.toggle('vazia', !td.childElementCount && !td.textContent.trim());
+      });
+    }
+  }
+  function ajustarTabela(wrap) {
+    const tab = wrap.querySelector(':scope > table.tabela');
+    if (!tab || !wrap.clientWidth) return;
+    wrap.classList.remove('tb-compacta', 'tb-cartoes');
+    const sobra = () => wrap.scrollWidth - wrap.clientWidth > 1;
+    let cartoes = wrap.clientWidth < 620 && tab.tHead && tab.tHead.rows[0] && tab.tHead.rows[0].cells.length > 2;
+    if (!cartoes && sobra()) { wrap.classList.add('tb-compacta'); cartoes = sobra(); }
+    if (cartoes) {
+      wrap.classList.remove('tb-compacta');
+      tab.classList.toggle('ordenavel', !!tab.querySelector(':scope > thead th[data-ord]'));
+      rotular(tab); tab.querySelectorAll('.det-in table').forEach(rotular);
+      wrap.classList.add('tb-cartoes');
+    }
+  }
+  function ajustarTabelas() {
+    const vistas = new Map();
+    const ro = new ResizeObserver(es => es.forEach(({ target: w }) => {
+      if (vistas.get(w) !== w.clientWidth) { vistas.set(w, w.clientWidth); ajustarTabela(w); }
+    }));
+    const achar = raiz => raiz.querySelectorAll('.tabela-wrap').forEach(w => { if (!vistas.has(w)) { vistas.set(w, -1); ro.observe(w); } });
+    new MutationObserver(ms => {
+      const mudaram = new Set();
+      ms.forEach(m => { const w = m.target.closest && m.target.closest('.tabela-wrap'); if (w) mudaram.add(w); });
+      achar(document);
+      mudaram.forEach(ajustarTabela);
+    }).observe(document.body, { childList: true, subtree: true });
+    achar(document);
+    if (document.fonts) document.fonts.ready.then(() => vistas.forEach((_, w) => ajustarTabela(w)));
+  }
+  if (document.body) ajustarTabelas(); else document.addEventListener('DOMContentLoaded', ajustarTabelas);
+
   window.SST = {
     gravarVersao, sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param,
     traduzErro, toast, ic: (n, t) => window.ic(n, t), sessao, perfilAtual, exigirLogin, escolherEmpresa, gerenciarUsuarios, sair, barra, unidades, preencherUnidades,

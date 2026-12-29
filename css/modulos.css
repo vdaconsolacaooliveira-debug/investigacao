@@ -1,5 +1,5 @@
 /* Componentes comuns dos módulos (EPI, Inspeções, Extintores, eSocial) */
-.abas { display: flex; gap: 2px; border-bottom: 1px solid var(--borda); margin-bottom: 18px; overflow-x: auto; }
+.abas { display: flex; gap: 2px; border-bottom: 1px solid var(--borda); margin-bottom: 18px; flex-wrap: wrap; }
 .abas button { font: inherit; font-size: 13.5px; font-weight: 600; color: var(--cinza); background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .abas button:hover { color: var(--azul); }
 .abas button.ativa { color: var(--azul); border-bottom-color: var(--azul); }

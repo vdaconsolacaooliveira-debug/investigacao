@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Análise dos 5 Porquês — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
-<link rel="stylesheet" href="css/app.css?v=20261218b">
-<link rel="stylesheet" href="css/modulos.css">
+<link rel="stylesheet" href="css/app.css?v=20261229f">
+<link rel="stylesheet" href="css/modulos.css?v=20261229f">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: Arial, sans-serif; background: #e8e8e8; color: #1a1a1a; padding: 20px; font-size: 13px; }
@@ -275,6 +275,25 @@ body { padding: 0; }
     .toolbar #responsavel { max-width: 150px; }
     .toolbar button[onclick="window.print()"] span { display: none; }
   }
+
+  /* Tela estreita: cada linha da cadeia vira um bloco, sem rolagem lateral */
+  @media (hover: none) { .btn-x-linha { opacity: 1; } }
+  @media screen and (max-width: 1180px) {
+    .col-headers { display: none; }
+    .grade-wrap > div:last-child { padding-left: 0 !important; }
+    .grade-linha { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 8px 26px 8px 0; border-top: 1px solid #ddd; }
+    .grade-linha .mcell { width: auto; min-width: 0; }
+    .grade-linha .mcell.w-prob { grid-column: 1 / -1; min-height: 0; }
+    .grade-linha .mcell.w-prob[contenteditable=false] { display: none; }
+    .grade-linha .mcell.w-acao { grid-column: span 3; }
+    .mcell[data-rot]::before { content: attr(data-rot); display: block; font-size: 9px; font-weight: 700; text-transform: uppercase; color: #777; text-decoration: none; }
+  }
+  @media screen and (max-width: 760px) {
+    .grade-linha { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grade-linha .mcell.w-acao, .grade-linha .mcell.w-resp { grid-column: 1 / -1; min-height: 0; }
+    .cadeia-head { flex-wrap: wrap; gap: 8px; }
+    .cadeia-head-btns { flex-wrap: wrap; }
+  }
 </style>
 </head>
 <body>
@@ -364,9 +383,9 @@ body { padding: 0; }
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229d"></script>
+<script src="js/app.js?v=20261229f"></script>
 <script src="js/modulos.js?v=20261229"></script>
 <script src="js/acoes.js?v=20261229c"></script>
-<script src="js/form-5pq.js?v=20261229c"></script>
+<script src="js/form-5pq.js?v=20261229f"></script>
 </body>
 </html>
