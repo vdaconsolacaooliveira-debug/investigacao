@@ -31,6 +31,7 @@ Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 P
   - Padrão: vê e edita só os relatórios dos quais é responsável (os que criou e os que o Administrador designou para ele).
 - **Edição ao mesmo tempo:** se um relatório ou inspeção mudou depois que você o abriu, o sistema avisa antes de salvar e deixa escolher entre voltar, abrir a versão atual ou salvar por cima.
 - **Cópia de segurança:** o plano gratuito do Supabase não faz cópia automática. Em Configurações, o Administrador baixa um .zip com dados e fotos.
+- **Higiene Ocupacional:** reúne o eSocial S-2240. Os colaboradores, as funções e os CAs continuam cadastrados em Prevenção > EPI.
 - **Fotos:** reduzidas no navegador (máx. 1600 px) e guardadas no Storage do Supabase, visíveis só para quem pode abrir o relatório.
 
 ## Siglas das unidades
