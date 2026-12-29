@@ -394,3 +394,68 @@ body.com-lateral { padding-left: var(--lateral); --topo: 0px; }
 .senha-prov { font-family: Consolas, monospace; font-size: 22px; letter-spacing: 2px; background: #f3f6fa; border: 1px dashed var(--azul); border-radius: 8px; padding: 12px; text-align: center; color: var(--azul); margin: 10px 0; user-select: all; }
 dialog.dlg { border: none; border-radius: 10px; padding: 0; max-width: 480px; width: 92%; box-shadow: var(--sombra-forte); }
 dialog.dlg::backdrop { background: rgba(0,0,0,.35); }
+
+/* ── TABELAS QUE CABEM NA TELA (SST.ajustarTabelas em js/app.js) ─────
+   Falta pouco espaço: compacta. Não cabe nem assim: cada linha vira um cartão, sem rolagem lateral. */
+@media screen {
+  .tb-compacta > table.tabela { font-size: 12px; }
+  .tb-compacta > table.tabela > thead > tr > th { white-space: normal; font-size: 10px; letter-spacing: 0; }
+  .tb-compacta > table.tabela > * > tr > * { padding: 8px 6px !important; }
+  .tb-compacta > table.tabela .num .sub { font-size: 10px; }
+
+  .tb-cartoes > table.tabela, .tb-cartoes > table.tabela > tbody, .tb-cartoes .det-in table, .tb-cartoes .det-in tbody { display: block; width: 100%; }
+  .tb-cartoes > table.tabela > thead { display: none; }
+  .tb-cartoes > table.tabela.ordenavel > thead { display: block; }
+  .tb-cartoes > table.tabela.ordenavel > thead > tr { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; background: #f8f9fb; border-bottom: 1px solid var(--borda); }
+  .tb-cartoes > table.tabela.ordenavel > thead > tr > th { display: none; }
+  .tb-cartoes > table.tabela.ordenavel > thead > tr > th[data-ord] { display: inline-flex; align-items: center; gap: 3px; padding: 6px 9px !important; border: 1px solid var(--borda); border-radius: 14px; background: #fff; font-size: 10px; letter-spacing: 0; }
+  .tb-cartoes > table.tabela > tbody > tr, .tb-cartoes .det-in tbody tr { display: block; padding: 10px 14px; border-bottom: 6px solid #eef0f3; }
+  .tb-cartoes .det-in thead { display: none; }
+  .tb-cartoes .det-in { padding: 4px 0 12px; }
+  .tb-cartoes .det-in tbody tr { border-bottom-width: 1px; padding: 8px 0; }
+  .tb-cartoes > table.tabela > tbody > tr > td, .tb-cartoes .det-in td {
+    display: block; position: relative; width: auto !important; max-width: none !important; min-height: 30px;
+    padding: 5px 0 5px 118px !important; border: 0; text-align: left !important; white-space: normal !important; overflow-wrap: anywhere;
+  }
+  .tb-cartoes td[data-rot]::before {
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    content: attr(data-rot); position: absolute; left: 0; top: 7px; width: 108px;
+    font-size: 10px; line-height: 1.15; font-weight: 700; text-transform: uppercase; color: var(--cinza); text-decoration: none; white-space: normal;
+  }
+  .tb-cartoes > table.tabela > tbody > tr > td:not([data-rot]), .tb-cartoes .det-in td:not([data-rot]) { padding-left: 0 !important; }
+  .tb-cartoes > table.tabela > tbody > tr > td.vazia, .tb-cartoes .det-in td.vazia { display: none; }
+  .tb-cartoes > table.tabela > tbody > tr[hidden] { display: none; }
+  .tb-cartoes > table.tabela.unidades input:not([type=checkbox]), .tb-cartoes > table.tabela.unidades select { border-color: var(--borda); }
+}
+@media screen and (max-width: 980px) {
+  .filtros:not(.pa-f):not(.painel-f) { grid-template-columns: 1fr 1fr !important; }
+  .filtros:not(.pa-f):not(.painel-f) > input[type=search] { grid-column: 1 / -1; }
+}
+@media screen and (max-width: 900px) {
+  .sst-main > *, .sst-main .sst-card { min-width: 0; max-width: 100%; }
+}
+
+/* ── FORMULÁRIOS NIAT E 5 PORQUÊS EM TELA ESTREITA ──────────────── */
+@media screen and (max-width: 760px) {
+  #conteudo { padding: 0 10px 32px !important; }
+  #form .header { flex-wrap: wrap; justify-content: center; padding: 14px; gap: 10px; }
+  #form .header-center { flex: 1 1 100%; order: 3; }
+  #form .header-meta { text-align: center; line-height: 1.9; }
+  #form .section, #form .analise-section { padding-left: 14px; padding-right: 14px; }
+  #form .grid-4, #form .grid-3, #form .id-grid { grid-template-columns: 1fr 1fr !important; }
+  #form .field, #form .id-field { min-width: 0; }
+  #form .envolvidos-grid, #form .ishikawa-grid, #form .causas-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  #form .w-item { flex-direction: column; gap: 3px; align-items: stretch; }
+  #form .w-label { justify-content: flex-start; }
+  #form .footer { flex-direction: column; align-items: stretch; padding: 14px; }
+  #form .action-table, #form .action-table tbody { display: block; }
+  #form .action-table thead { display: none; }
+  #form .action-table tr { display: block; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+  #form .action-table td { display: block; border: 0; border-bottom: 1px solid #eee; padding-top: 4px; }
+  #form .action-table td::before { display: block; padding: 2px 8px 0; font-size: 9px; font-weight: 700; text-transform: uppercase; color: #777; }
+  #form .action-table td:nth-child(1)::before { content: 'O quê será feito'; }
+  #form .action-table td:nth-child(2)::before { content: 'Quem irá fazer'; }
+  #form .action-table td:nth-child(3)::before { content: 'Prazo'; }
+  #form .action-table td:nth-child(4)::before { content: 'Status'; }
+  #form .action-table td:nth-child(5)::before { content: 'Replicar para outras unidades?'; }
+}

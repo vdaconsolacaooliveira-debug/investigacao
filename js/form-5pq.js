@@ -81,6 +81,7 @@ function adicionarLinha(cadeiaId, cadeiaNum, primeira, valores) {
   if (n === 1) {
     const c = document.createElement('div');
     c.className = 'mcell w-prob';
+    c.dataset.rot = 'Problema';
     if (container.children.length === 0) {
       c.contentEditable = 'true';
       c.dataset.c = 'problema';
@@ -94,6 +95,7 @@ function adicionarLinha(cadeiaId, cadeiaNum, primeira, valores) {
   for (let i = 0; i < 6; i++) {
     const c = document.createElement('div');
     c.className = 'mcell w-pq';
+    c.dataset.rot = `${i + 1}° Porquê`;
     c.contentEditable = 'true';
     c.dataset.c = 'pq';
     c.textContent = (v.pq && v.pq[i]) || '';
@@ -102,6 +104,7 @@ function adicionarLinha(cadeiaId, cadeiaNum, primeira, valores) {
   [['w-acao', 'acao'], ['w-resp', 'resp'], ['w-prazo', 'prazo']].forEach(([cls, k]) => {
     const c = document.createElement('div');
     c.className = 'mcell ' + cls;
+    c.dataset.rot = { acao: 'Ação recomendada', resp: 'Responsável', prazo: 'Prazo' }[k];
     c.contentEditable = 'true';
     c.dataset.c = k;
     c.textContent = v[k] || '';
@@ -110,6 +113,7 @@ function adicionarLinha(cadeiaId, cadeiaNum, primeira, valores) {
   // Situação: é a mesma ação que aparece na NIAT; mudar em um lugar muda no outro
   const st = document.createElement('div');
   st.className = 'mcell w-status';
+  st.dataset.rot = 'Situação';
   st.innerHTML = `<select aria-label="Situação da ação">${SST.opcoesStatus(v.status)}</select><span class="concl"></span>`;
   linha.appendChild(st);
   const sel = st.querySelector('select');

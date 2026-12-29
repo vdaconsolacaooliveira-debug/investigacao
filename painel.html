@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
-<link rel="stylesheet" href="css/app.css?v=20261218b">
+<link rel="stylesheet" href="css/app.css?v=20261229f">
 <style>
   .viz-root {
     --surface-1: #ffffff;
@@ -67,6 +67,9 @@
 
   .so-impressao { display: none !important; }
   .ver-tabela { font-size: 11px; color: var(--azul); background: none; border: none; cursor: pointer; padding: 0; font-weight: 600; }
+
+  .grade-graf > *, .graf { min-width: 0; }
+  @media screen and (max-width: 1000px) { .grade-graf { grid-template-columns: minmax(0, 1fr) !important; } }
 
   @media print {
     @page { size: A4 landscape; margin: 12mm; }
@@ -188,7 +191,7 @@
 <script src="js/vendor/chart.umd.min.js"></script>
 <script src="js/icones.js"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229d"></script>
+<script src="js/app.js?v=20261229f"></script>
 <script src="js/acoes.js?v=20261229c"></script>
 <script>
 const { sb, esc, toast, traduzErro, CLASSIF, STATUS_ACAO } = SST;
