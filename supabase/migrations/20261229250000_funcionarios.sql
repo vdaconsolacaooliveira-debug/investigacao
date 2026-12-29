@@ -44,7 +44,7 @@ $f$ select lower(translate(privado.nome_limpo(t), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓ�
 -- então o que a pessoa vê antes é exatamente o que vai acontecer.
 create or replace function public.importar_funcionarios(p_empregadores jsonb, p_lista jsonb, p_emissao date, p_saidas boolean, p_gravar boolean) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $f$
-declare emp uuid := privado.empresa_atual(); res jsonb; dup text; un text;
+declare emp uuid := privado.empresa_atual(); res jsonb; dup text; ruim text;
 begin
   if not privado.eh_admin() then raise exception 'Somente o Administrador pode importar funcionários.'; end if;
   if coalesce(jsonb_array_length(p_lista), 0) = 0 then raise exception 'Nenhum funcionário na planilha.'; end if;
@@ -54,8 +54,8 @@ begin
   create temp table t_emp on commit drop as
     select e->>'codigo' codigo, privado.nome_limpo(e->>'nome') nome, nullif(e->>'unidade', '') unidade, a.unidade antes
       from jsonb_array_elements(p_empregadores) e left join public.empregadores a on a.empresa_id = emp and a.codigo = e->>'codigo';
-  select unidade into un from t_emp where unidade is not null and unidade not in (select sigla from public.unidades where empresa_id = emp) limit 1;
-  if un is not null then raise exception 'Unidade não encontrada: %.', un; end if;
+  select unidade into ruim from t_emp where unidade is not null and unidade not in (select sigla from public.unidades where empresa_id = emp) limit 1;
+  if ruim is not null then raise exception 'Unidade não encontrada: %.', ruim; end if;
 
   create temp table t_f on commit drop as
     select o::int n, x->>'empregador' empregador, x->>'codigo' codigo, privado.nome_limpo(x->>'nome') nome, privado.chave_nome(x->>'nome') chave,
