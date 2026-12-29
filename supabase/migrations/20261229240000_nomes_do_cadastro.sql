@@ -100,6 +100,17 @@ end $f$;
 drop trigger if exists propagar_nome_usuario on public.perfis;
 create trigger propagar_nome_usuario after update of nome on public.perfis for each row when (old.nome is distinct from new.nome) execute function public.propagar_nome_usuario();
 
+-- A cópia da ação mostra sempre o nome atual do técnico, mesmo quando quem grava não é o dono do relatório
+do $do$
+declare a text := pg_get_functiondef('public.ajustar_replica()'::regprocedure); b text;
+begin
+  if position('from public.tecnicos where id = old.tecnico_id' in a) = 0 then
+    b := replace(a, 'new.tecnico_nome := old.tecnico_nome;', 'new.tecnico_nome := coalesce((select nome from public.tecnicos where id = old.tecnico_id), old.tecnico_nome);');
+    if a = b then raise exception 'ajustar_replica mudou; confira a migração'; end if;
+    execute b;
+  end if;
+end $do$;
+
 -- Correção do nome em Usuários
 create or replace function public.corrigir_nome_usuario(p_perfil uuid, p_nome text) returns text
 language plpgsql security definer set search_path = public as $f$
