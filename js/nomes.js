@@ -47,8 +47,14 @@ window.NOMES = (function () {
     const ja = L[k].find(x => norm(x) === norm(nome));
     return ja ? `“${ja}” já está na lista.` : '';
   }
+  // Ao cadastrar nome, sugere os funcionários, para sair completo e com a grafia certa
+  async function sugerirFuncionarios(d) {
+    if (!window.FUNC) return; const l = await FUNC.lista(); if (!l.length || !d.isConnected) return;
+    const dl = document.createElement('datalist'); dl.id = 'dl-func'; dl.innerHTML = l.map(p => `<option value="${esc(FUNC.titulo(p.nome))}">${esc(p.funcao)}</option>`).join('');
+    d.appendChild(dl); d.querySelector('#j-nome').setAttribute('list', 'dl-func');
+  }
   async function incluir(k, sugestao = '') {
-    const v = await MOD.janela({ titulo: k === 'gerente' ? 'Cadastrar gerente' : 'Cadastrar responsável', botao: 'Cadastrar', valores: { nome: sugestao },
+    const v = await MOD.janela({ titulo: k === 'gerente' ? 'Cadastrar gerente' : 'Cadastrar responsável', botao: 'Cadastrar', aoAbrir: sugerirFuncionarios, valores: { nome: sugestao },
       campos: [{ k: 'nome', rot: k === 'gerente' ? 'Nome completo' : 'Nome completo da pessoa, ou o setor', ob: true, inteiro: true, attrs: 'maxlength="80"' }],
       validar: x => { const n = limpo(x.nome), p = problema(n, k); if (p) return p;
         const s = parecido(n, L[k]); return s && !confirm(`Já existe “${s}” na lista. “${n}” é outra pessoa?\n\nOK inclui o nome novo. Cancelar volta.`) ? `Se for a mesma pessoa, escolha “${s}” na lista.` : ''; } });
@@ -62,7 +68,7 @@ window.NOMES = (function () {
   // Gestor novo pela própria tela (inspeções e plano dos gestores). Devolve o cadastro criado, ou null
   async function novoGestor(gestores) {
     const nomes = gestores.filter(g => g.ativo).map(g => g.nome);
-    const v = await MOD.janela({ titulo: 'Cadastrar responsável', botao: 'Cadastrar',
+    const v = await MOD.janela({ titulo: 'Cadastrar responsável', botao: 'Cadastrar', aoAbrir: sugerirFuncionarios,
       campos: [{ k: 'nome', rot: 'Nome completo da pessoa, ou o setor', ob: true, inteiro: true, attrs: 'maxlength="80"' }, { k: 'cargo', rot: 'Cargo / área', inteiro: true, attrs: 'maxlength="80"' }],
       validar: x => { const n = limpo(x.nome), ja = nomes.find(y => norm(y) === norm(n)), s = ja ? '' : parecido(n, nomes);
         if (partes(n).length > 1) return 'Cadastre um nome de cada vez, sem barra, vírgula ou “e”.';

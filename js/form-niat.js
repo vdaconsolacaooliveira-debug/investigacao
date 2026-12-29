@@ -675,6 +675,12 @@ async function trocarUnidade() {
   try {
     await NOMES.carregar();
     ['tecnico', 'gerente'].forEach(k => NOMES.preparar(form.querySelector(`[data-f=${k}]`), k));
+    // nome do envolvido: escolhido na lista de funcionários, preenche registro, função e tempo na empresa
+    ['e1', 'e2'].forEach(x => FUNC.ligar(form.querySelector(`[data-f=${x}_nome]`), p => {
+      const c = k => form.querySelector(`[data-f=${x}_${k}]`), ocorr = SST.dataISO(document.getElementById('data-ocorrencia').value) || SST.hojeISO();
+      c('nome').textContent = p.nome; c('registro').textContent = p.matricula; c('funcao').textContent = p.funcao; c('tempo_empresa').textContent = FUNC.tempo(p.admissao, ocorr);
+      c('nome').dispatchEvent(new Event('input', { bubbles: true }));
+    }));
     if (id) {
       const ok = await carregar(id);
       if (!ok) {

@@ -182,7 +182,7 @@
       ...(admin || perfil.comite || perfil.gestor ? [{ t: 'Gestão de Segurança', itens: [...(perfil.comite ? [['comite', 'comite.html', 'users', 'Comitê de Segurança']] : []),
                                 ['acoesgestao', 'acoes-gestao.html', 'list-checks', 'Ações'], ['geralgestao', 'relatorio-gestao.html', 'file-text', 'Relatório geral']] }] : []),
       { t: 'Higiene Ocupacional', mod: 1, itens: [['esocial', 'esocial.html', 'file-spreadsheet', 'eSocial S-2240']] },
-      ...(admin ? [{ t: 'Administração', itens: [['usuarios', 'usuarios.html', 'users', 'Usuários'], ['tecnicos', 'tecnicos.html', 'shield-check', 'Técnicos, gestores e unidades'],
+      ...(admin ? [{ t: 'Administração', itens: [['usuarios', 'usuarios.html', 'users', 'Usuários'], ['funcionarios', 'funcionarios.html', 'user-check', 'Funcionários'], ['tecnicos', 'tecnicos.html', 'shield-check', 'Técnicos, gestores e unidades'],
                        ['config', 'configuracoes.html', 'settings', 'Configurações'], ['historico', 'historico.html', 'history', 'Histórico']] }] : [])
     ];
     const ocultos = { inspecoes: ['inspecoes', 'acoesprev', 'geralprev'], extintores: ['extintores'], epi: ['epi', 'esocial'] };

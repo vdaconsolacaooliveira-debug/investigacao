@@ -116,26 +116,27 @@ window.MOD = (function () {
   const fmtCpf = c => { c = String(c || '').replace(/\D/g, ''); return c.length === 11 ? `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}` : c; };
 
   // Campo de busca com sugestões. itens(): [{id, t, s}]
-  function buscaSugestao(input, itens, aoEscolher) {
+  function buscaSugestao(input, itens, aoEscolher, { livre = false } = {}) {   // livre: aceita texto que não está na lista
+    const valor = () => 'value' in input ? input.value : input.textContent;
     const box = document.createElement('div'); box.className = 'lista'; box.hidden = true;
     input.parentNode.classList.add('busca-sug'); input.parentNode.appendChild(box);
-    let sel = 0, atuais = [];
+    let sel = livre ? -1 : 0, atuais = [];
     const desenhar = () => {
-      const termos = norm(input.value).split(/\s+/).filter(Boolean);
+      const termos = norm(valor()).split(/\s+/).filter(Boolean);
       atuais = itens().filter(i => termos.every(t => norm(i.t + ' ' + (i.s || '')).includes(t))).slice(0, 30);
       box.innerHTML = atuais.map((i, n) => `<div data-n="${n}" class="${n === sel ? 'sel' : ''}">${esc(i.t)}${i.s ? `<small>${esc(i.s)}</small>` : ''}</div>`).join('') || '<div style="color:var(--cinza);cursor:default">Nenhum resultado</div>';
-      box.hidden = false;
+      box.hidden = livre && !atuais.length;
       box.querySelectorAll('[data-n]').forEach(d => d.onmousedown = e => { e.preventDefault(); escolher(+d.dataset.n); });
     };
     const escolher = n => { const i = atuais[n]; if (!i) return; box.hidden = true; aoEscolher(i); };
-    input.addEventListener('input', () => { sel = 0; desenhar(); });
+    input.addEventListener('input', e => { if (e.isTrusted === false && livre) return; sel = livre ? -1 : 0; desenhar(); });
     input.addEventListener('focus', desenhar);
     input.addEventListener('blur', () => setTimeout(() => box.hidden = true, 150));
     input.addEventListener('keydown', e => {
       if (box.hidden) return;
       if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, atuais.length - 1); desenhar(); e.preventDefault(); }
       if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); desenhar(); e.preventDefault(); }
-      if (e.key === 'Enter') { escolher(sel); e.preventDefault(); }
+      if (e.key === 'Enter') { if (livre && sel < 0) { box.hidden = true; e.preventDefault(); return; } escolher(sel); e.preventDefault(); }
     });
   }
 

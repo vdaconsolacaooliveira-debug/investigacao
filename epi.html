@@ -153,8 +153,8 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229m"></script>
-<script src="js/modulos.js?v=20261229i"></script>
+<script src="js/app.js?v=20261229p"></script>
+<script src="js/modulos.js?v=20261229p"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
@@ -165,7 +165,7 @@ let colabs = [], epis = [], funcoes = [], kits = [], entregas = [], devols = [],
 
 async function carregar() {
   const r = await Promise.all([
-    sb.from('colaboradores').select('*').order('nome'),
+    SST.todasLinhas(() => sb.from('colaboradores').select('*')),
     sb.from('epis').select('*').order('nome'),
     sb.from('funcoes').select('*').order('nome'),
     sb.from('funcao_epis').select('*'),
@@ -177,6 +177,7 @@ async function carregar() {
   ]);
   const err = r.find(x => x.error); if (err) throw err.error;
   [colabs, epis, funcoes, kits, entregas, devols, saldos, movs, unidades] = r.map(x => x.data);
+  colabs.sort((a, b) => a.nome.localeCompare(b.nome));
 }
 
 // ── Cálculos ─────────────────────────────────────────────────────
@@ -404,7 +405,7 @@ async function editarColab(c) {
   });
   if (!v) return null;
   const linha = { nome: v.nome, matricula: v.matricula, cpf: v.cpf.replace(/\D/g, ''), funcao_id: v.funcao_id || null, unidade: v.unidade, setor: v.setor,
-    admissao: SST.dataISO(v.admissao), ...(c ? { desligamento: SST.dataISO(v.desligamento), ativo: !SST.dataISO(v.desligamento) } : {}) };
+    admissao: SST.dataISO(v.admissao), ...(c ? { desligamento: SST.dataISO(v.desligamento), ativo: !SST.dataISO(v.desligamento) && !c.saiu_em } : {}) };
   const q = c ? sb.from('colaboradores').update(linha).eq('id', c.id).select().single() : sb.from('colaboradores').insert(linha).select().single();
   const { data, error } = await q;
   if (error) { toast(traduzErro(error), 'erro'); return null; }
@@ -416,7 +417,7 @@ async function editarColab(c) {
 async function importarColabs() {
   const v = await MOD.janela({ titulo: 'Importar colaboradores', largo: true, botao: 'Importar',
     campos: [{ k: 'txt', rot: 'Cole aqui as linhas da planilha', tipo: 'textarea', inteiro: true, attrs: 'rows="12" style="font-family:Consolas,monospace;font-size:12px"' }],
-    html: `<div class="alerta info" style="margin-top:4px">Uma pessoa por linha, nesta ordem (copie as colunas direto do Excel): <b>Nome · Matrícula · CPF · Função · Sigla da unidade · Admissão</b>.<br>Funções que não existem são criadas. Matrícula já cadastrada atualiza o colaborador em vez de duplicar.<br>Siglas: ${unidades.map(u => `${u.sigla} (${esc(u.nome)})`).join(', ')}</div>` });
+    html: `<div class="alerta info" style="margin-top:4px">Uma pessoa por linha, nesta ordem (copie as colunas direto do Excel): <b>Nome · Matrícula · CPF · Função · Sigla da unidade · Admissão</b>.<br>Funções que não existem são criadas. Mesma matrícula e mesmo nome atualizam o colaborador em vez de duplicar.${admin ? ' Para a relação que sai do sistema, use <a href="funcionarios.html">Funcionários</a>.' : ''}<br>Siglas: ${unidades.map(u => `${u.sigla} (${esc(u.nome)})`).join(', ')}</div>` });
   if (!v || !v.txt) return;
   const linhas = v.txt.split(/\r?\n/).map(l => l.split(/\t|;/).map(x => x.trim())).filter(l => l[0]);
   let novos = 0, atual = 0, erros = [];
@@ -429,7 +430,7 @@ async function importarColabs() {
     }
     const un = unidades.find(u => u.sigla === sigla.toUpperCase());
     const linha = { nome, matricula, cpf: cpf.replace(/\D/g, ''), funcao_id, unidade: un ? un.sigla : null, admissao: SST.dataISO(adm) };
-    const ex = matricula && colabs.find(c => c.matricula === matricula);
+    const ex = matricula && colabs.find(c => c.matricula === matricula && MOD.norm(c.nome) === MOD.norm(nome));   // o código se repete entre empregadores
     const r = ex ? await sb.from('colaboradores').update(linha).eq('id', ex.id) : await sb.from('colaboradores').insert(linha);
     if (r.error) erros.push(nome + ': ' + traduzErro(r.error)); else ex ? atual++ : novos++;
   }
