@@ -483,7 +483,7 @@ function mostrarMotivo() {
   });
 
   try {
-    await NOMES.carregar(perfil.papel === 'admin');
+    await NOMES.carregar();
     ['tecnico', 'gerente'].forEach(k => NOMES.preparar(form.querySelector(`[data-f=${k}]`), k));
     const id = SST.param('id');
     if (id) {

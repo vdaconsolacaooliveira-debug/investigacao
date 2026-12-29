@@ -673,7 +673,7 @@ async function trocarUnidade() {
 
   const id = SST.param('id');
   try {
-    await NOMES.carregar(perfil.papel === 'admin');
+    await NOMES.carregar();
     ['tecnico', 'gerente'].forEach(k => NOMES.preparar(form.querySelector(`[data-f=${k}]`), k));
     if (id) {
       const ok = await carregar(id);

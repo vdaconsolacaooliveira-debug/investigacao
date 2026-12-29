@@ -1,27 +1,28 @@
 /* =====================================================================
    Nomes em lista suspensa: quem faz a ação, gerente local e técnico de segurança.
-   Quem faz a ação = lista "Responsáveis pelas ações" (Configurações) + técnicos + gestores ativos.
+   Quem tem usuário no iSafe aparece com o nome do cadastro de Usuários, sem precisar entrar na lista.
+   Quem faz a ação = usuários ativos + técnicos + gestores + lista "Responsáveis pelas ações".
    O mesmo nome nunca é digitado duas vezes, então não surgem grafias diferentes da mesma pessoa.
-   Só o Administrador inclui nome novo, aqui mesmo na lista ou em Configurações.
+   Nome novo entra pela própria tela e fica gravado. Corrigir, tirar e unificar é com o Administrador, em Configurações.
    ===================================================================== */
 window.NOMES = (function () {
   const { sb, esc } = SST;
   const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.\s]+/g, ' ').trim();
   const limpo = t => String(t || '').replace(/\s+/g, ' ').trim();
   const partes = t => [...new Set(String(t || '').split(/\s*[/,;+\n]\s*|\s+e\s+/i).map(x => limpo(x.replace(/^\s*(-|\d+\s*[.)-])\s*/, ''))).filter(Boolean))];
-  let L = { responsavel: [], gerente: [], tecnico: [] }, admin = false;
+  let L = { responsavel: [], gerente: [], tecnico: [] };
 
-  async function carregar(ehAdmin) {
-    admin = !!ehAdmin;
-    const [o, t, g] = await Promise.all([
+  async function carregar() {
+    const [o, t, g, u] = await Promise.all([
       sb.from('opcoes_lista').select('lista,texto').eq('ativo', true).in('lista', ['responsavel', 'gerente']),
       sb.from('tecnicos').select('nome').eq('ativo', true),
-      sb.from('gestores').select('nome').eq('ativo', true)
+      sb.from('gestores').select('nome').eq('ativo', true),
+      sb.from('equipe').select('nome').eq('situacao', 'ativo')
     ]);
-    const e = [o, t, g].find(x => x.error); if (e) throw e.error;
-    const de = k => o.data.filter(x => x.lista === k).map(x => x.texto), nomes = x => x.data.map(y => limpo(y.nome));
+    const e = [o, t, g, u].find(x => x.error); if (e) throw e.error;
+    const de = k => o.data.filter(x => x.lista === k).map(x => x.texto), nomes = x => x.data.map(y => limpo(y.nome)).filter(Boolean);
     const unir = l => [...new Map(l.reverse().map(n => [norm(n), n])).values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    L = { responsavel: unir([...de('responsavel'), ...nomes(t), ...nomes(g)]), gerente: unir(de('gerente')), tecnico: unir(nomes(t)) };
+    L = { responsavel: unir([...de('responsavel'), ...nomes(g), ...nomes(t), ...nomes(u)]), gerente: unir(de('gerente')), tecnico: unir(nomes(t)) };
     return L;
   }
 
@@ -47,7 +48,7 @@ window.NOMES = (function () {
     return ja ? `“${ja}” já está na lista.` : '';
   }
   async function incluir(k, sugestao = '') {
-    const v = await MOD.janela({ titulo: k === 'gerente' ? 'Incluir gerente na lista' : 'Incluir na lista de responsáveis', botao: 'Incluir', valores: { nome: sugestao },
+    const v = await MOD.janela({ titulo: k === 'gerente' ? 'Cadastrar gerente' : 'Cadastrar responsável', botao: 'Cadastrar', valores: { nome: sugestao },
       campos: [{ k: 'nome', rot: k === 'gerente' ? 'Nome completo' : 'Nome completo da pessoa, ou o setor', ob: true, inteiro: true, attrs: 'maxlength="80"' }],
       validar: x => { const n = limpo(x.nome), p = problema(n, k); if (p) return p;
         const s = parecido(n, L[k]); return s && !confirm(`Já existe “${s}” na lista. “${n}” é outra pessoa?\n\nOK inclui o nome novo. Cancelar volta.`) ? `Se for a mesma pessoa, escolha “${s}” na lista.` : ''; } });
@@ -58,9 +59,24 @@ window.NOMES = (function () {
     L[k] = [...L[k], texto].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     return texto;
   }
+  // Gestor novo pela própria tela (inspeções e plano dos gestores). Devolve o cadastro criado, ou null
+  async function novoGestor(gestores) {
+    const nomes = gestores.filter(g => g.ativo).map(g => g.nome);
+    const v = await MOD.janela({ titulo: 'Cadastrar responsável', botao: 'Cadastrar',
+      campos: [{ k: 'nome', rot: 'Nome completo da pessoa, ou o setor', ob: true, inteiro: true, attrs: 'maxlength="80"' }, { k: 'cargo', rot: 'Cargo / área', inteiro: true, attrs: 'maxlength="80"' }],
+      validar: x => { const n = limpo(x.nome), ja = nomes.find(y => norm(y) === norm(n)), s = ja ? '' : parecido(n, nomes);
+        if (partes(n).length > 1) return 'Cadastre um nome de cada vez, sem barra, vírgula ou “e”.';
+        if (ja) return `“${ja}” já está na lista.`;
+        return s && !confirm(`Já existe “${s}” na lista. “${n}” é outra pessoa?\n\nOK cadastra o nome novo. Cancelar volta.`) ? `Se for a mesma pessoa, escolha “${s}” na lista.` : ''; } });
+    if (!v) return null;
+    const { data, error } = await sb.from('gestores').insert({ nome: limpo(v.nome), cargo: limpo(v.cargo) }).select().single();
+    if (error) { SST.toast(SST.traduzErro(error), 'erro'); return null; }
+    gestores.push(data); gestores.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    return data;
+  }
 
   const opcoes = (k, fora = []) => L[k].filter(n => !fora.includes(n)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')
-    + (k === 'tecnico' ? '' : admin ? '<option value="+">+ Incluir nome novo…</option>' : '<option value="" disabled>Falta alguém? Peça ao Administrador</option>');
+    + (k === 'tecnico' ? '' : '<option value="+">+ Cadastrar nome novo…</option>');
 
   // Campo com um nome só: <select data-f="gerente">
   function preparar(sel, k) {
@@ -94,5 +110,5 @@ window.NOMES = (function () {
     desenhar(partes(valor).map(n => L[k].find(x => norm(x) === norm(n)) || n));
   }
   const ler = el => el.dataset.nomes || '';
-  return { carregar, preparar, por, campo, ler, partes, parecido, problema, incluir, norm, limpo, get listas() { return L; } };
+  return { carregar, preparar, por, campo, ler, partes, parecido, problema, incluir, novoGestor, norm, limpo, get listas() { return L; } };
 })();

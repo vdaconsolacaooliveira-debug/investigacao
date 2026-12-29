@@ -112,6 +112,7 @@
 <script src="js/app.js?v=20261229m"></script>
 <script src="js/modulos.js?v=20261229i"></script>
 <script src="js/checklist.js?v=20261229e"></script>
+<script src="js/nomes.js?v=20261229n"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
@@ -122,7 +123,7 @@ function gestoresDaUnidade(atual) {
   return gestores.filter(g => (g.ativo && (!g.unidades.length || g.unidades.includes(insp.unidade))) || g.id === atual);
 }
 function opGestores(atual) {
-  return `<option value="">Escolha o responsável…</option>${gestoresDaUnidade(atual).map(g => `<option value="${g.id}" ${g.id === atual ? 'selected' : ''}>${esc(g.nome)}${g.cargo ? ' · ' + esc(g.cargo) : ''}</option>`).join('')}`;
+  return `<option value="">Escolha o responsável…</option>${gestoresDaUnidade(atual).map(g => `<option value="${g.id}" ${g.id === atual ? 'selected' : ''}>${esc(g.nome)}${g.cargo ? ' · ' + esc(g.cargo) : ''}</option>`).join('')}<option value="+">+ Cadastrar nome novo…</option>`;
 }
 
 const ROT_RES = { C: 'Conforme', NC: 'Não conforme', NA: 'Não se aplica' };
@@ -189,7 +190,13 @@ function desenharItens() {
       marcarSujo(); desenharItens(); desenharResumo();
     });
     div.querySelectorAll('[data-c]').forEach(el => el.oninput = () => { x[el.dataset.c] = el.value; marcarSujo(); });
-    div.querySelectorAll('[data-a]').forEach(el => el.onchange = el.oninput = () => {
+    div.querySelectorAll('[data-a]').forEach(el => el.onchange = el.oninput = async e => {
+      if (el.dataset.a === 'gestor_id' && el.value === '+') {
+        if (e.type !== 'change') return;
+        el.value = x.acao.gestor_id || '';
+        const g = await NOMES.novoGestor(gestores); if (!g) return;
+        x.acao.gestor_id = g.id; x.acao.quem = g.nome; marcarSujo(); desenharItens(); desenharPlano(); desenharResumo(); return;
+      }
       x.acao[el.dataset.a] = el.value;
       if (el.dataset.a === 'gestor_id') x.acao.quem = (gestores.find(g => g.id === el.value) || {}).nome || '';
       if (el.dataset.a === 'status') SST.ajustarConclusao(x.acao);
@@ -342,7 +349,6 @@ function aplicarModo() {
   $('b-elogio').onclick = () => { insp.itens.push({ id: SST.novoId(), tipo: 'elogio', texto: '', res: '', fotos: [] }); marcarSujo(); desenharItens(); desenharResumo(); const l = $('itens').lastElementChild; l.scrollIntoView({ block: 'center' }); l.querySelector('[data-c=texto]').focus(); };
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); salvar(); } });
   window.addEventListener('beforeunload', e => { if (sujo) { e.preventDefault(); e.returnValue = ''; } });
-  if (!gestores.some(g => g.ativo)) toast('Nenhum gestor cadastrado. Cadastre em Administração > Técnicos, gestores e unidades para escolher os responsáveis das ações.', 'erro', 7000);
   desenharItens(); desenharResumo(); aplicarModo();
   if (!podeEditar) document.body.classList.add('ro');
   $('carregando').remove(); $('conteudo').hidden = false;
