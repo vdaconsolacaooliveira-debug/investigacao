@@ -324,17 +324,18 @@ async function salvar() {
     if (!registro.id) {
       if (numDigitado) linha.numero = numDigitado;
       const { data, error } = await sb.from('relatorios')
-        .insert({ ...linha, tipo: '5pq', unidade: campos.unidade }).select('id,numero,unidade,responsavel').single();
+        .insert({ ...linha, tipo: '5pq', unidade: campos.unidade }).select('id,numero,unidade,responsavel,atualizado_em').single();
       if (error) throw error;
-      registro = { id: data.id, numero: data.numero };
+      registro = { id: data.id, numero: data.numero, versao: data.atualizado_em };
       document.getElementById('unidade').value = data.unidade;
       if (!selResp.hidden) selResp.value = data.responsavel;
       history.replaceState(null, '', `cincoporques.html?id=${data.id}`);
       mostrarNumero(); sugerirNumero();
     } else {
       if (numDigitado && +numDigitado !== +SST.seqDe(registro.numero)) linha.numero = numDigitado;
-      const { data: atual, error } = await sb.from('relatorios').update(linha).eq('id', registro.id).select('numero').single();
-      if (error) throw error;
+      const atual = await SST.gravarVersao('relatorios', registro.id, linha, registro.versao, 'numero', () => { SST.alteracoes.sujo = false; });
+      if (!atual) return;
+      registro.versao = atual.atualizado_em;
       registro.numero = atual.numero; mostrarNumero(); sugerirNumero();
     }
     if (linha.niat_id && !paiTravado) { paiTravado = true; atualizarBotaoNiat(); }
@@ -351,7 +352,7 @@ async function carregar(id) {
   const { data, error } = await sb.from('relatorios').select('*').eq('id', id).eq('tipo', '5pq').maybeSingle();
   if (error) throw error;
   if (!data) return false;
-  registro = { id: data.id, numero: data.numero };
+  registro = { id: data.id, numero: data.numero, versao: data.atualizado_em };
   const d = data.dados || {};
   carregandoForm = true;
   SST.escreverCampos(document.getElementById('form'), { ...(d.campos || {}), unidade: data.unidade });

@@ -29,6 +29,8 @@ Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 P
 - **Acesso:** o primeiro cadastro vira Administrador. Os demais entram pendentes até o Administrador aprovar.
   - Administrador: vê e edita todos os relatórios, exclui relatórios, gerencia usuários.
   - Padrão: vê e edita só os relatórios dos quais é responsável (os que criou e os que o Administrador designou para ele).
+- **Edição ao mesmo tempo:** se um relatório ou inspeção mudou depois que você o abriu, o sistema avisa antes de salvar e deixa escolher entre voltar, abrir a versão atual ou salvar por cima.
+- **Cópia de segurança:** o plano gratuito do Supabase não faz cópia automática. Em Configurações, o Administrador baixa um .zip com dados e fotos.
 - **Fotos:** reduzidas no navegador (máx. 1600 px) e guardadas no Storage do Supabase, visíveis só para quem pode abrir o relatório.
 
 ## Siglas das unidades
@@ -51,6 +53,8 @@ As unidades ficam na tabela `unidades` do banco. Para incluir uma nova, basta in
 
 ## Arquivos técnicos
 
-- `sql/01_estrutura.sql` — estrutura base do banco. As alterações seguintes (vínculo pai/filho, lista do Ishikawa, responsável) estão no histórico de migrações do Supabase: Database → Migrations.
-- `js/config.js` — endereço e chave pública do banco.
+- `supabase/migrations/` — todas as alterações do banco, em ordem. Rodadas num projeto vazio, recriam a estrutura completa.
+- `sql/` — scripts originais da estrutura base e da multiempresa, mantidos como referência.
+- `js/config.js` — endereço e chave pública do banco. Em `localhost`, usa o banco de testes (`sst-testes`); no site publicado, o real (`sst-db`).
+- `js/backup.js` — cópia de segurança em .zip (dados e fotos), em Configurações.
 - `js/vendor/supabase.js` — biblioteca do Supabase (v2.119.0), incluída no repositório.

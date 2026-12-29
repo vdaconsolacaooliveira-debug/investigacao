@@ -349,19 +349,20 @@ async function salvar() {
     if (!registro.id) {
       const { data, error } = await sb.from('relatorios')
         .insert({ ...linha, tipo: 'niat', unidade: c.unidade, dados, ...(numDigitado ? { numero: numDigitado } : {}) })
-        .select('id,numero').single();
+        .select('id,numero,atualizado_em').single();
       if (error) throw error;
-      registro = { ...data, responsavel: linha.responsavel || perfil.id };
+      registro = { ...data, versao: data.atualizado_em, responsavel: linha.responsavel || perfil.id };
       history.replaceState(null, '', `niat.html?id=${data.id}`);
       mostrarNumero();
     }
     await enviarFotos(registro.id);
     const dadosFinais = coletar();
     const mudouNumero = numDigitado && +numDigitado !== +SST.seqDe(registro.numero);
-    const { data: atual, error } = await sb.from('relatorios')
-      .update({ ...linha, dados: dadosFinais, ...(mudouNumero ? { numero: numDigitado } : {}) })
-      .eq('id', registro.id).select('numero').single();
-    if (error) throw error;
+    const atual = await SST.gravarVersao('relatorios', registro.id,
+      { ...linha, dados: dadosFinais, ...(mudouNumero ? { numero: numDigitado } : {}) },
+      registro.versao, 'numero', () => { SST.alteracoes.sujo = false; });
+    if (!atual) return false;
+    registro.versao = atual.atualizado_em;
     registro.numero = atual.numero; mostrarNumero(); sugerirNumero();
     await sincronizarReplicas(dadosFinais.acoes);
     desenharFotos();
@@ -423,7 +424,7 @@ async function carregar(id) {
   const { data, error } = await sb.from('relatorios').select('*').eq('id', id).eq('tipo', 'niat').maybeSingle();
   if (error) throw error;
   if (!data) return false;
-  registro = { id: data.id, numero: data.numero, responsavel: data.responsavel };
+  registro = { id: data.id, numero: data.numero, responsavel: data.responsavel, versao: data.atualizado_em };
   const { data: reps } = await sb.from('acoes_replicadas').select('id,acao_id,tecnico_id,tecnico_nome,status,prazo').eq('relatorio_id', data.id);
   replicas = reps || [];
   const d = data.dados || {};
