@@ -182,6 +182,7 @@
 <script src="js/icones.js"></script>
 <script src="js/config.js?v=20261229"></script>
 <script src="js/app.js?v=20261229b"></script>
+<script src="js/acoes.js?v=20261229c"></script>
 <script>
 const { sb, esc, toast, traduzErro, STATUS_ACAO } = SST;
 const $ = id => document.getElementById(id);
@@ -193,48 +194,10 @@ const COR_TIPO = { niat: '#2a78d6', '5pq': '#E07B00', rep: '#6B3FA0', insp: '#0f
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
+// única na tela: relatórios diferentes podem ter ações com a mesma chave
+const chaveDe = a => [a.tipo, a.rid, a.chave].join(':');
 let RELS = {};
 let perfil, admin, acoes = [], unidades = [], graficos = {}, mudadas = new Set();
-
-// ── Ações do 5 Porquês: separa listas numeradas e casa com o plano da NIAT ──
-const LIXO = /^(item (cadeia|linha)\s*\d+|-+)$/i;
-function numerados(t) {
-  const txt = String(t || '').trim();
-  if (!txt) return [];
-  const partes = txt.split(/(?:^|\n|\s{3,})\s*(?=\d+\s*[.)\-;]\s*\S)/).map(x => x.replace(/^\s*\d+\s*[.)\-;]\s*/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
-  return partes.length ? partes : [txt.replace(/\s+/g, ' ')];
-}
-function causaDa(cadeia, linha) {
-  // causa mais profunda da linha (último porquê preenchido); se vazia, a da linha anterior da mesma cadeia
-  const ult = l => [...(l.pq || [])].reverse().find(x => (x || '').trim());
-  for (let i = linha; i >= 0; i--) { const c = ult(cadeia[i]); if (c) return c.trim(); }
-  return '';
-}
-function itensDo5pq(c) {
-  const out = [];
-  ((c.dados || {}).cadeias || []).forEach((cad, ci) => cad.forEach((l, li) => {
-    const acs = numerados(l.acao).filter(x => !LIXO.test(x));
-    if (!acs.length) return;
-    const rs = numerados(l.resp), ps = numerados(l.prazo);
-    acs.forEach((t, k) => out.push({ c, texto: t, resp: (rs.length === acs.length ? rs[k] : (l.resp || '')).replace(/\s+/g, ' ').trim(),
-      prazo: (ps.length === acs.length ? ps[k] : (acs.length === 1 ? l.prazo : '')) || '', status: l.status || 'pendente', concluida_em: l.concluida_em || null,
-      criado: (l.criado_em || '').slice(0, 10), causa: causaDa(cad, li), linhaId: l.id || `c${ci}_${li}`, chave: (l.id || `c${ci}_${li}`) + (acs.length > 1 ? ':' + k : '') }));
-  }));
-  return out;
-}
-const raiz = w => w.slice(0, 5);
-const fichas = t => new Set(norm(t).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 4).map(raiz));
-function parecido(a, b) {
-  const A = fichas(a), B = fichas(b);
-  if (!A.size || !B.size) return 0;
-  let n = 0; A.forEach(x => B.has(x) && n++);
-  return n / Math.min(A.size, B.size);
-}
-function melhorPar(texto, itens) {
-  let melhor = null, nota = 0;
-  itens.forEach(x => { const p = parecido(texto, x.texto); if (p > nota) { nota = p; melhor = x; } });
-  return nota >= 0.6 ? melhor : null;
-}
 
 // ── Carga dos dados (as três origens de ação) ───────────────────
 async function carregar() {
@@ -261,30 +224,16 @@ async function carregar() {
   rels.filter(r => r.tipo === 'niat').forEach(r => {
     if (!admin && r.responsavel !== perfil.id) return;
     const filhos = cincos.filter(c => c.niat_id === r.id);
-    const itens5 = filhos.flatMap(itensDo5pq);
-    const base = { rid: r.id, numero: r.numero, link: 'niat.html?id=' + r.id, tecnico: r.responsavel, tecnico_nome: nomeRel[r.id] || nomePerfil[r.responsavel] || '—',
-      uns: [r.unidade], ocorrISO: r.data_ocorrencia, niat: r, filhos };
-    ((r.dados || {}).acoes || []).forEach((a, i) => {
-      if (!(a.oque || '').trim()) return;
-      const m = melhorPar(a.oque, itens5);
-      if (m) m.usado = true;
-      lista.push({ ...base, tipo: m ? '5pq' : 'niat', chave: a.id || 'i' + i, oque: a.oque, quem: a.quem || '', prazo: a.quando || '',
-        status: a.status || 'pendente', concluida_em: a.concluida_em || null, criadaISO: (a.criado_em || '').slice(0, 10) || r.data_ocorrencia,
-        p5: m ? { numero: m.c.numero, id: m.c.id, causa: m.causa } : null, noPlano: true,
-        origem: m ? `Definida na análise ${m.c.numero} e lançada no plano da ${r.numero}` : `Plano de ação da ${r.numero}` });
-    });
-    // Ações que estão só no 5 Porquês (não foram passadas para o plano da NIAT)
-    itens5.filter(x => !x.usado).forEach(x => lista.push({ ...base, tipo: '5pq', chave: x.chave, c5: x.c.id, linha: x.linhaId,
-      numero: x.c.numero, link: 'cincoporques.html?id=' + x.c.id, oque: x.texto, quem: x.resp, prazo: x.prazo, status: x.status,
-      concluida_em: x.concluida_em, criadaISO: x.criado || r.data_ocorrencia, p5: { numero: x.c.numero, id: x.c.id, causa: x.causa }, noPlano: false,
-      origem: `Definida na análise ${x.c.numero} (ainda não está no plano da ${r.numero})` }));
+    const base = { niat: r, filhos, tecnico: r.responsavel, tecnico_nome: nomeRel[r.id] || nomePerfil[r.responsavel] || '—', uns: [r.unidade], ocorrISO: r.data_ocorrencia };
+    ACOES.doRelatorio(r).forEach(a => lista.push({ ...base, ...a, link: 'niat.html?id=' + r.id, criadaISO: (a.criado_em || '').slice(0, 10) || r.data_ocorrencia,
+      p5: null, origem: `Plano de ação da ${r.numero}` }));
+    filhos.forEach(c => ACOES.doRelatorio(c).forEach(a => lista.push({ ...base, ...a, link: 'cincoporques.html?id=' + c.id, criadaISO: (a.criado_em || '').slice(0, 10) || r.data_ocorrencia,
+      p5: { numero: c.numero, id: c.id, causa: a.causa }, origem: `Definida na análise ${c.numero}, ligada à ${r.numero}` })));
   });
   // 5 Porquês sem NIAT ligada
-  cincos.filter(c => !c.niat_id && (admin || c.responsavel === perfil.id)).forEach(c => itensDo5pq(c).forEach(x => lista.push({
-    tipo: '5pq', chave: x.chave, c5: c.id, linha: x.linhaId, rid: c.id, numero: c.numero, link: 'cincoporques.html?id=' + c.id,
-    tecnico: c.responsavel, tecnico_nome: nomeRel[c.id] || nomePerfil[c.responsavel] || '—', uns: [c.unidade], ocorrISO: c.data_ocorrencia,
-    oque: x.texto, quem: x.resp, prazo: x.prazo, status: x.status, concluida_em: x.concluida_em, criadaISO: x.criado || c.data_ocorrencia,
-    p5: { numero: c.numero, id: c.id, causa: x.causa }, noPlano: false, origem: `Definida na análise ${c.numero} (sem NIAT ligada)` })));
+  cincos.filter(c => !c.niat_id && (admin || c.responsavel === perfil.id)).forEach(c => ACOES.doRelatorio(c).forEach(a => lista.push({ ...a,
+    link: 'cincoporques.html?id=' + c.id, tecnico: c.responsavel, tecnico_nome: nomeRel[c.id] || nomePerfil[c.responsavel] || '—', uns: [c.unidade], ocorrISO: c.data_ocorrencia,
+    criadaISO: (a.criado_em || '').slice(0, 10) || c.data_ocorrencia, p5: { numero: c.numero, id: c.id, causa: a.causa }, origem: `Definida na análise ${c.numero} (sem NIAT ligada)` })));
   // 2) Ações replicadas para técnicos de outras unidades
   (r3.data || []).forEach(x => {
     const t = tecPorId[x.tecnico_id] || {};
@@ -582,7 +531,7 @@ function origemHTML(a) {
   let h = '';
   if (a.tipo === 'rep') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">Replicada</span>`;
   else if (a.tipo === 'insp') h = `<a class="rel" href="${a.link}">${esc(a.numero)}</a><br><span class="tipo-t">Inspeção de NR</span>`;
-  else if (a.p5) h = `${p5}<br><span class="tipo-t" style="background:#fdeedb;color:#8a4b00">5 Porquês</span>${niat ? `<span class="sub">${a.noPlano ? 'no plano da' : 'NIAT:'} ${niat}${a.noPlano ? '' : ' · <b style="color:#b42318">fora do plano</b>'}</span>` : ''}`;
+  else if (a.p5) h = `${p5}<br><span class="tipo-t" style="background:#fdeedb;color:#8a4b00">5 Porquês</span>${niat ? `<span class="sub">NIAT: ${niat}</span>` : ''}`;
   else h = `${niat}<br><span class="tipo-t">NIAT</span>${a.filhos && a.filhos.length ? `<span class="sub">5 Porquês: ${a.filhos.map(c => `<a class="rel" href="cincoporques.html?id=${c.id}">${esc(c.numero)}</a>`).join(', ')}</span>` : ''}`;
   return h + `<span class="sub">${esc(a.uns_nome.join(', '))}</span>`;
 }
@@ -594,7 +543,7 @@ function tabelaAcoes(l) {
   return `<table class="tabela"><thead><tr><th>Situação</th><th style="width:32%">Ação</th><th>Quem</th><th>Prazo</th><th>Origem</th>${admin ? '<th>Técnico</th>' : ''}<th>Concluída em</th></tr></thead><tbody>
     ${l.map(a => {
       const dias = a.sit === 'atrasada' && a.prazoISO ? Math.round((new Date(hoje) - new Date(a.prazoISO)) / 864e5) : 0;
-      const k = a.tipo + ':' + a.chave;
+      const k = chaveDe(a);
       return `<tr class="${mudadas.has(k) ? 'flash' : ''}">
         <td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span><br>
           <select class="mudar-st" data-k="${esc(k)}" title="Mudar status">${SST.opcoesStatus(a.status)}</select></td>
@@ -609,24 +558,13 @@ function tabelaAcoes(l) {
 
 // ── Mudar status (relê o registro antes de gravar) ──────────────
 async function mudarStatus(sel) {
-  const a = acoes.find(x => x.tipo + ':' + x.chave === sel.dataset.k), novo = sel.value;
+  const a = acoes.find(x => chaveDe(x) === sel.dataset.k), novo = sel.value;
   if (!a) return;
   sel.disabled = true;
   try {
     if (a.tipo === 'rep') {
       const { error } = await sb.from('acoes_replicadas').update({ status: novo }).eq('id', a.rep);
       if (error) throw error;
-    } else if (a.c5) {
-      const { data, error } = await sb.from('relatorios').select('dados').eq('id', a.c5).single();
-      if (error) throw error;
-      const d = data.dados || {};
-      let alvo = null;
-      (d.cadeias || []).forEach((c, ci) => c.forEach((l, li) => { if ((l.id || `c${ci}_${li}`) === a.linha) alvo = l; }));
-      if (!alvo) throw new Error('Ação não encontrada no 5 Porquês. Recarregue a página.');
-      alvo.status = novo; SST.ajustarConclusao(alvo);
-      if (!alvo.id) alvo.id = SST.novoId();
-      const { error: e2 } = await sb.from('relatorios').update({ dados: d }).eq('id', a.c5);
-      if (e2) throw e2;
     } else if (a.tipo === 'insp') {
       const { data, error } = await sb.from('inspecoes').select('itens').eq('id', a.insp).single();
       if (error) throw error;
@@ -636,15 +574,7 @@ async function mudarStatus(sel) {
       const { error: e2 } = await sb.from('inspecoes').update({ itens: data.itens }).eq('id', a.insp);
       if (e2) throw e2;
     } else {
-      const { data, error } = await sb.from('relatorios').select('dados').eq('id', a.rid).single();
-      if (error) throw error;
-      const d = data.dados || {};
-      const alvo = (d.acoes || []).find((x, i) => (x.id || 'i' + i) === a.chave);
-      if (!alvo) throw new Error('Ação não encontrada. O relatório pode ter sido alterado; recarregue a página.');
-      alvo.status = novo; SST.ajustarConclusao(alvo);
-      if (!alvo.id) alvo.id = SST.novoId();
-      const { error: e2 } = await sb.from('relatorios').update({ dados: d }).eq('id', a.rid);
-      if (e2) throw e2;
+      await ACOES.mudarStatus(a.rid, a.chave, novo);
     }
     toast(`Ação marcada como "${STATUS_ACAO[novo].rotulo}".`, 'ok');
     await atualizar(false);
@@ -788,7 +718,7 @@ async function gerarPDF() {
     doc.autoTable({ startY: y, margin: { left: M, right: M }, styles: estilo, headStyles: { ...cabec, fillColor: [90, 104, 125] },
       columns: [{ header: 'Situação', dataKey: 'sit' }, { header: 'O que será feito', dataKey: 'o' }, { header: 'Definida em', dataKey: 'd' },
         { header: 'Quem', dataKey: 'q' }, { header: 'Prazo', dataKey: 'p' }, { header: 'Concluída', dataKey: 'c' }],
-      body: g.map(a => ({ sit: sitTxt(a), o: T(a.oque), d: T(a.tipo === 'insp' ? 'Inspeção - NC: ' + (a.origem.split(' - ').slice(1).join(' - ') || '') : a.tipo === 'rep' ? `Replicada (${a.uns_nome.join(', ')})` : a.p5 ? a.p5.numero + (a.noPlano ? '' : ' (fora do plano da NIAT)') : 'NIAT (plano de ação)'),
+      body: g.map(a => ({ sit: sitTxt(a), o: T(a.oque), d: T(a.tipo === 'insp' ? 'Inspeção - NC: ' + (a.origem.split(' - ').slice(1).join(' - ') || '') : a.tipo === 'rep' ? `Replicada (${a.uns_nome.join(', ')})` : a.p5 ? a.p5.numero : 'NIAT (plano de ação)'),
         q: T(a.pessoas.map(p => p.nome).join(' / ')), p: T(prazoTxt(a)), c: a.concluida_em ? SST.dataBR(a.concluida_em) : '-' })),
       columnStyles: { sit: { cellWidth: 20 }, o: { cellWidth: 'auto' }, d: { cellWidth: 33 }, q: { cellWidth: 27 }, p: { cellWidth: 18 }, c: { cellWidth: 17 } },
       didParseCell: d => corSit(d, g) });
@@ -822,7 +752,7 @@ function desenharLista() {
 
 // ── Atualização automática (Supabase Realtime) ──────────────────
 let espera = null, ultimaFoto = {};
-function foto() { return Object.fromEntries(acoes.map(a => [a.tipo + ':' + a.chave, a.status + '|' + a.prazo])); }
+function foto() { return Object.fromEntries(acoes.map(a => [chaveDe(a), a.status + '|' + a.prazo])); }
 async function atualizar(avisar) {
   const antes = foto();
   try { await carregar(); } catch (e) { return; }

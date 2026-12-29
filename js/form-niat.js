@@ -32,6 +32,42 @@ let rowCount = 0;
 let listaTecnicos = [];   // técnicos ativos, para replicar ações
 let replicas = [];        // cópias já criadas (acoes_replicadas) deste relatório
 
+// ── Ações do 5 Porquês desta NIAT ────────────────────────────────
+let acoesLigadas = [];    // textos antigos já ligados ao 5 Porquês (guardados, não aparecem)
+let c5Aberto = null;      // { id, numero, orig: { chave: ação como foi aberta } }
+const retrato = a => JSON.stringify([a.oque, a.quem, a.quando, a.status, a.concluida_em || '', a.replicar || '', [...(a.replicar_para || [])].sort()]);
+async function mostrarAcoes5pq() {
+  const { data, error } = await sb.from('relatorios').select('id,numero,dados').eq('tipo', '5pq').eq('niat_id', registro.id).limit(1);
+  if (error) throw error;
+  const antes = carregandoForm; carregandoForm = true;
+  document.querySelectorAll('#action-tbody tr[data-c5]').forEach(tr => tr.remove());
+  const c = data[0];
+  c5Aberto = c ? { id: c.id, numero: c.numero, orig: {} } : null;
+  if (c) ACOES.separar((c.dados || {}).cadeias).flat().filter(ACOES.temAcao).map(ACOES.daLinha).forEach(a => { addRow(a, c); });
+  if (c) lerAcoes5pq().forEach(a => { c5Aberto.orig[a.id] = retrato(a); });
+  document.getElementById('nota-5pq').hidden = !document.querySelector('#action-tbody tr[data-c5]');
+  carregandoForm = antes;
+}
+// Grava no 5 Porquês só as ações que foram mudadas aqui
+async function salvarAcoes5pq() {
+  if (!c5Aberto) return;
+  const mudadas = lerAcoes5pq().filter(a => retrato(a) !== c5Aberto.orig[a.id]);
+  if (!mudadas.length) return;
+  const ok = await ACOES.alterar(c5Aberto.id, d => {
+    const linhas = d.cadeias.flat();
+    for (const a of mudadas) {
+      const l = linhas.find(x => x.id === a.id);
+      if (!l || !ACOES.temAcao(l)) throw new Error(`A ação "${a.oque.slice(0, 60)}" foi removida da ${c5Aberto.numero}. Recarregue a página.`);
+      const atual = retrato(ACOES.daLinha(l));
+      if (atual !== c5Aberto.orig[a.id] && atual !== retrato(a) &&
+          !confirm(`A ação "${a.oque.slice(0, 80)}" também foi alterada na ${c5Aberto.numero} enquanto você editava.\n\nOK: gravar o que está nesta tela.\nCancelar: não gravar as ações do 5 Porquês.`)) return false;
+      ACOES.naLinha(l, a);
+    }
+  });
+  if (!ok) throw new Error('As ações do 5 Porquês não foram gravadas; o restante da NIAT foi. Recarregue a página para ver a versão atual delas.');
+  mudadas.forEach(a => { c5Aberto.orig[a.id] = retrato(a); });
+}
+
 function rotuloStatus(st) { return (SST.STATUS_ACAO[st] || {}).rotulo || st; }
 function desenharReplicar(tr, marcados) {
   const box = tr.querySelector('.rep-tecs');
@@ -66,15 +102,17 @@ function desenharReplicar(tr, marcados) {
   };
 }
 
-function addRow(acao = {}) {
+// c5 = 5 Porquês dono da ação: a linha aparece aqui, mas é gravada lá
+function addRow(acao = {}, c5 = null) {
   const tbody = document.getElementById('action-tbody');
   const tr = document.createElement('tr');
   const rn = rowCount++;
   tr.dataset.id = acao.id || SST.novoId();
+  if (c5) tr.dataset.c5 = c5.id;
   if (acao.concluida_em) tr.dataset.concluida = acao.concluida_em;
   if (acao.criado_por_nome) { tr.dataset.criadoPor = acao.criado_por_nome; tr.dataset.criadoEm = acao.criado_em || ''; }
   tr.innerHTML = `
-    <td><div class="cell-val" contenteditable="true" data-a="oque"></div></td>
+    <td><div class="cell-val" contenteditable="true" data-a="oque"></div>${c5 ? `<div class="origem-5pq">Do 5 Porquês <a href="cincoporques.html?id=${c5.id}">${esc(c5.numero)}</a></div>` : ''}</td>
     <td><div class="cell-val" contenteditable="true" data-a="quem"></div></td>
     <td><input class="cell-in" data-a="quando" placeholder="DD/MM/AAAA" maxlength="13"></td>
     <td><select class="cell-status" data-a="status">${SST.opcoesStatus(acao.status)}</select><span class="concl"></span></td>
@@ -82,7 +120,7 @@ function addRow(acao = {}) {
       <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="radio" name="rep${rn}" value="Sim"> Sim</label>
       <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="radio" name="rep${rn}" value="Não"> Não</label>
     </div><div class="rep-tecs" hidden></div></td>
-    <td class="col-x"><button type="button" class="btn-x" title="Remover linha" aria-label="Remover linha">${SST.ic('trash-2', 14)}</button></td>`;
+    <td class="col-x">${c5 ? '' : `<button type="button" class="btn-x" title="Remover linha" aria-label="Remover linha">${SST.ic('trash-2', 14)}</button>`}</td>`;
   tr.querySelector('[data-a=oque]').textContent = acao.oque || '';
   tr.querySelector('[data-a=quem]').textContent = acao.quem || '';
   const q = tr.querySelector('[data-a=quando]');
@@ -109,7 +147,7 @@ function addRow(acao = {}) {
   st.addEventListener('change', atualizar);
   q.addEventListener('change', atualizar);
   atualizar();
-  tr.querySelector('.btn-x').onclick = () => {
+  if (!c5) tr.querySelector('.btn-x').onclick = () => {
     const temTexto = [...tr.querySelectorAll('.cell-val')].some(c => c.innerText.trim());
     if (temTexto && !confirm('Remover esta ação do plano?')) return;
     tr.remove(); marcarSujo();
@@ -117,8 +155,10 @@ function addRow(acao = {}) {
   tbody.appendChild(tr);
   if (arguments.length === 0) marcarSujo();
 }
-function lerAcoes() {
-  return [...document.querySelectorAll('#action-tbody tr')].map(tr => {
+function lerAcoes() { return lerLinhas('#action-tbody tr:not([data-c5])'); }      // moram na NIAT
+function lerAcoes5pq() { return lerLinhas('#action-tbody tr[data-c5]'); }         // moram no 5 Porquês
+function lerLinhas(seletor) {
+  return [...document.querySelectorAll(seletor)].map(tr => {
     const a = {
       id: tr.dataset.id,
       oque: tr.querySelector('[data-a=oque]').innerText.trim(),
@@ -322,6 +362,7 @@ function coletar() {
     campos,
     ishikawa: lerIshikawa(),
     acoes: lerAcoes(),
+    ...(acoesLigadas.length ? { acoes_ligadas: acoesLigadas } : {}),
     fotos: fotos.filter(f => f.caminho).map(f => ({ caminho: f.caminho, legenda: f.legenda || '' }))
   };
 }
@@ -333,6 +374,9 @@ async function salvar() {
   if (!c.unidade) { toast('Escolha a Unidade / Complexo antes de salvar. Ela faz parte do número do relatório.', 'erro', 5000); document.getElementById('unidade').focus(); return false; }
   if (c.data && !SST.dataISO(c.data)) { toast('A data da ocorrência está inválida. Use DD/MM/AAAA.', 'erro'); return false; }
   if (c.classificacao === 'incidente') { toast('Reclassifique: escolha Incidente Alto Potencial ou Incidente Baixo Potencial.', 'erro', 6000); document.getElementById('sev-select').focus(); return false; }
+  if (lerAcoes5pq().some(a => !a.oque) || document.querySelectorAll('#action-tbody tr[data-c5]').length !== lerAcoes5pq().length) {
+    toast('Uma ação do 5 Porquês está sem texto. Para excluir uma ação, abra o 5 Porquês.', 'erro', 6000); return false;
+  }
   b.disabled = true; b.innerHTML = SST.ic('loader-circle') + '<span>Salvando…</span>';
   try {
     const linha = {
@@ -364,7 +408,8 @@ async function salvar() {
     if (!atual) return false;
     registro.versao = atual.atualizado_em;
     registro.numero = atual.numero; mostrarNumero(); sugerirNumero();
-    await sincronizarReplicas(dadosFinais.acoes);
+    await salvarAcoes5pq();
+    await sincronizarReplicas([...dadosFinais.acoes, ...lerAcoes5pq()]);
     desenharFotos();
     marcarLimpo('Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
     const resp = document.getElementById('responsavel');
@@ -438,7 +483,10 @@ async function carregar(id) {
   setSeverity(campos.classificacao || data.classificacao || 'grave');
   escreverIshikawa(d.ishikawa);
   document.getElementById('action-tbody').innerHTML = '';
-  (d.acoes && d.acoes.length ? d.acoes : [{}, {}]).forEach(a => addRow(a));
+  acoesLigadas = d.acoes_ligadas || [];
+  (d.acoes || []).forEach(a => addRow(a));
+  await mostrarAcoes5pq();
+  if (!document.querySelector('#action-tbody tr')) { addRow({}); addRow({}); }
   document.getElementById('situacao').innerHTML = SST.opcoesEtapa(data.tipo, data.situacao);
   document.getElementById('situacao-obs').value = data.situacao_obs || '';
   mostrarMotivo();

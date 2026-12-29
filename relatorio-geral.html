@@ -45,7 +45,6 @@
   .prazo-atr { color: var(--st-atrasada); font-weight: 700; }
   .dias { display: block; font-size: 10px; color: var(--st-atrasada); }
   .sem-acoes { padding: 12px 18px; font-size: 12.5px; color: #8a6510; background: #fffaf0; }
-  .no-plano { padding: 12px 18px; font-size: 12.5px; color: var(--cinza); background: #fafbfc; }
   a.rel { color: var(--azul); font-weight: 700; text-decoration: none; font-family: Consolas, "Courier New", monospace; font-size: 12px; white-space: nowrap; }
 
   .so-impressao { display: none !important; }
@@ -79,7 +78,7 @@
   <div class="sst-titulo sem-impressao">
     <div>
       <h1>Relatório geral das investigações</h1>
-      <p>Todas as investigações e suas ações: de onde cada ação veio, quem gerou e quem precisa executar. As ações contadas são as do plano de ação das NIATs.</p>
+      <p>Todas as investigações e suas ações: de onde cada ação veio, quem gerou e quem precisa executar..</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <div class="modo" role="group" aria-label="Forma de exibir">
@@ -112,6 +111,7 @@
 <script src="js/icones.js"></script>
 <script src="js/config.js?v=20261229"></script>
 <script src="js/app.js?v=20261229b"></script>
+<script src="js/acoes.js?v=20261229c"></script>
 <script>
 const { sb, esc, toast, traduzErro, CLASSIF, STATUS_ACAO } = SST;
 const $ = id => document.getElementById(id);
@@ -140,23 +140,17 @@ function geradoresPeloHistorico(log) {
 }
 
 function montarAcoes(r, hist) {
-  const d = r.dados || {}, c = d.campos || {};
-  const out = [];
+  const c = (r.dados || {}).campos || {};
   const gerador = (a, id) => {
     if (a.criado_por_nome) return { nome: a.criado_por_nome, quando: a.criado_em, fonte: '' };
     const h = hist[r.id] && hist[r.id][id];
     if (h) return { nome: h.nome, quando: h.quando, fonte: 'pelo histórico' };
     return { nome: r.autor || '—', quando: null, fonte: 'autor do relatório' };
   };
-  if (r.tipo === 'niat') {
-    const causa = c.causa_raiz || c.causa_imediata || '';
-    (d.acoes || []).forEach((a, i) => {
-      if (!(a.oque || '').trim()) return;
-      out.push({ n: out.length + 1, oque: a.oque, origem: 'Plano de ação', causa, causaRot: c.causa_raiz ? 'Causa raiz' : 'Causa imediata',
-        quem: a.quem || '', prazo: a.quando || '', status: a.status || 'pendente', concluida_em: a.concluida_em, ger: gerador(a, a.id) });
-    });
-  }
-  // 5 Porquês: as ações são passadas para o plano de ação da NIAT e acompanhadas lá
+  const niat = r.tipo === 'niat';
+  const out = ACOES.doRelatorio(r).map((a, i) => ({ ...a, n: i + 1, origem: niat ? 'Plano de ação' : 'Análise 5 Porquês',
+    causa: niat ? c.causa_raiz || c.causa_imediata || '' : a.causa, causaRot: niat ? (c.causa_raiz ? 'Causa raiz' : 'Causa imediata') : 'Causa',
+    ger: gerador(a, a.chave) }));
   out.forEach(a => { a.sit = SST.situacaoAcao(a); a.prazoISO = SST.dataISO(a.prazo); });
   return out;
 }
@@ -240,8 +234,7 @@ function blocoInvestigacao({ r, acs }) {
     ${oque || causa ? `<div class="inv-desc">
       <div><b>${r.tipo === 'niat' ? 'O que aconteceu' : 'Ocorrência (fenômeno)'}</b>${esc(corte(oque)) || '—'}</div>
       <div><b>${r.tipo === 'niat' ? 'Causa raiz' : 'Problema analisado'}</b>${esc(corte(causa)) || '—'}</div></div>` : ''}
-    ${r.tipo === '5pq' ? `<div class="no-plano">As ações desta análise são acompanhadas no plano de ação ${r.niat_numero ? `da <b>${esc(r.niat_numero)}</b>` : 'da NIAT de origem'}.</div>`
-    : acs.length ? `<div class="tabela-wrap"><table class="tabela acoes-t"><thead><tr>
+    ${acs.length ? `<div class="tabela-wrap"><table class="tabela acoes-t"><thead><tr>
         <th style="width:3%">#</th><th style="width:28%">Ação</th><th style="width:22%">De onde veio</th><th>Gerada por</th>
         <th>Quem executa</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>
       ${acs.map(a => { const s = situacao(a); return `<tr>
@@ -296,8 +289,7 @@ function exportarCSV() {
   filtrar().forEach(({ r, acs }) => {
     const base = [r.numero, r.tipo === 'niat' ? 'NIAT' : '5 Porquês', r.niat_numero || '', r.unidade_nome, SST.dataBR(r.data_ocorrencia),
       r.classificacao ? CLASSIF[r.classificacao].rotulo : '', ETAPAS[r._etapa], r.responsavel_nome, r.autor];
-    if (r.tipo === '5pq') linhas.push([...base, '', `(ações no plano de ação ${r.niat_numero || 'da NIAT'})`, '', '', '', '', '', '', '', '']);
-    else if (!acs.length) linhas.push([...base, '', '(sem ações)', '', '', '', '', '', '', '', '']);
+    if (!acs.length) linhas.push([...base, '', '(sem ações)', '', '', '', '', '', '', '', '']);
     acs.forEach(a => linhas.push([...base, a.n, a.oque, a.origem, a.causa ? `${a.causaRot}: ${a.causa}` : '',
       a.ger.nome + (a.ger.fonte ? ` (${a.ger.fonte})` : ''), a.ger.quando ? SST.dataBR(String(a.ger.quando).slice(0, 10)) : '',
       a.quem, a.prazoISO ? SST.dataBR(a.prazoISO) : a.prazo, STATUS_ACAO[a.sit].rotulo, a.concluida_em ? SST.dataBR(a.concluida_em) : '']));

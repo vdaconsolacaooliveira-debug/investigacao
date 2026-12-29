@@ -50,8 +50,8 @@ function novaCadeia(linhas) {
   document.getElementById('cadeias-container').appendChild(bloco);
 
   const hdrEl = document.getElementById(id + '-headers');
-  const heads = ['Problema', '1° Porquê', '2° Porquê', '3° Porquê', '4° Porquê', '5° Porquê', '6° Porquê', 'Ação recomendada', 'Responsável', 'Prazo'];
-  const hClasses = ['w-prob', 'w-pq', 'w-pq', 'w-pq', 'w-pq', 'w-pq', 'w-pq', 'w-acao', 'w-resp', 'w-prazo'];
+  const heads = ['Problema', '1° Porquê', '2° Porquê', '3° Porquê', '4° Porquê', '5° Porquê', '6° Porquê', 'Ação recomendada', 'Responsável', 'Prazo', 'Situação'];
+  const hClasses = ['w-prob', 'w-pq', 'w-pq', 'w-pq', 'w-pq', 'w-pq', 'w-pq', 'w-acao', 'w-resp', 'w-prazo', 'w-status'];
   const recuo = n > 1 ? '98px' : '0';
   hdrEl.style.paddingLeft = recuo;
   for (let i = 0; i < heads.length; i++) {
@@ -107,8 +107,24 @@ function adicionarLinha(cadeiaId, cadeiaNum, primeira, valores) {
     c.textContent = v[k] || '';
     linha.appendChild(c);
   });
-  // O acompanhamento (status) das ações é feito no plano de ação da NIAT
-  if (v.status) linha.dataset.status = v.status;
+  // Situação: é a mesma ação que aparece na NIAT; mudar em um lugar muda no outro
+  const st = document.createElement('div');
+  st.className = 'mcell w-status';
+  st.innerHTML = `<select aria-label="Situação da ação">${SST.opcoesStatus(v.status)}</select><span class="concl"></span>`;
+  linha.appendChild(st);
+  const sel = st.querySelector('select');
+  const pintar = () => {
+    const tem = ACOES.temAcao({ acao: linha.querySelector('[data-c=acao]').innerText });
+    sel.hidden = !tem;
+    const a = SST.ajustarConclusao({ status: sel.value, concluida_em: linha.dataset.concluida, prazo: linha.querySelector('[data-c=prazo]').innerText });
+    if (a.concluida_em) linha.dataset.concluida = a.concluida_em; else delete linha.dataset.concluida;
+    linha.className = 'grade-linha' + (tem ? ' st-' + SST.situacaoAcao(a) : '');
+    st.querySelector('.concl').textContent = tem && a.concluida_em ? 'em ' + SST.dataBR(a.concluida_em) : '';
+  };
+  sel.addEventListener('change', pintar);
+  linha.addEventListener('input', pintar);
+  // replicação marcada na NIAT: guardada aqui para não se perder ao salvar
+  if (v.replicar) { linha.dataset.replicar = v.replicar; linha.dataset.replicarPara = JSON.stringify(v.replicar_para || []); }
 
   const x = document.createElement('button');
   x.className = 'btn-x-linha';
@@ -124,6 +140,7 @@ function adicionarLinha(cadeiaId, cadeiaNum, primeira, valores) {
     linha.appendChild(x);
   }
   container.appendChild(linha);
+  pintar();
   if (!valores) marcarSujo();
 }
 
@@ -168,8 +185,9 @@ function lerCadeias() {
       const t = el => el ? el.innerText.replace(/\n$/, '').trim() : '';
       const o = { id: l.dataset.id, pq: [...l.querySelectorAll('[data-c=pq]')].map(t), acao: t(l.querySelector('[data-c=acao]')),
         resp: t(l.querySelector('[data-c=resp]')), prazo: t(l.querySelector('[data-c=prazo]')),
-        status: l.dataset.status || undefined };
-      if (!o.status) delete o.status;
+        status: l.querySelector('.w-status select').value };
+      if (!ACOES.temAcao(o)) delete o.status;
+      if (l.dataset.replicar) { o.replicar = l.dataset.replicar; o.replicar_para = JSON.parse(l.dataset.replicarPara || '[]'); }
       if (l.dataset.concluida) o.concluida_em = l.dataset.concluida;
       if (l.dataset.criadoPor) { o.criado_por_nome = l.dataset.criadoPor; o.criado_em = l.dataset.criadoEm; }
       else if (o.acao && perfil) { o.criado_por_nome = perfil.nome; o.criado_em = SST.hojeISO(); l.dataset.criadoPor = o.criado_por_nome; l.dataset.criadoEm = o.criado_em; }
@@ -298,6 +316,12 @@ function mostrarNumero() {
   MOD.botaoTransferir(document.getElementById('b-transferir'), registro, perfil, async () => { if (SST.alteracoes.sujo) await salvar(); return !SST.alteracoes.sujo; });
 }
 
+function desenharCadeias(cadeias) {
+  document.getElementById('cadeias-container').innerHTML = '';
+  cadeiaCount = 0;
+  (cadeias && cadeias.length ? cadeias : [[{}]]).forEach(linhas => novaCadeia(linhas));
+}
+
 async function salvar() {
   const b = document.getElementById('b-salvar');
   const campos = SST.lerCampos(document.getElementById('form'));
@@ -305,7 +329,10 @@ async function salvar() {
   if (!campos.unidade) { toast('Escolha a Unidade antes de salvar. Ela faz parte do número do relatório.', 'erro', 5000); document.getElementById('unidade').focus(); return; }
   if (campos.data_ocorrencia && !SST.dataISO(campos.data_ocorrencia)) { toast('A data da ocorrência está inválida. Use DD/MM/AAAA.', 'erro'); return; }
   if (campos.classificacao === 'incidente') { toast('Reclassifique: escolha Incidente Alto Potencial ou Incidente Baixo Potencial.', 'erro', 6000); document.getElementById('sev-select').focus(); return; }
-  const dados = { campos, cadeias: lerCadeias() };
+  // Várias ações numeradas na mesma célula viram uma linha por ação
+  const lidas = lerCadeias(), cadeias = ACOES.separar(lidas);
+  const separou = cadeias.flat().length > lidas.flat().length;
+  const dados = { campos, cadeias };
   const linha = {
     classificacao: campos.classificacao,
     data_ocorrencia: SST.dataISO(campos.data_ocorrencia),
@@ -340,7 +367,8 @@ async function salvar() {
     }
     if (linha.niat_id && !paiTravado) { paiTravado = true; atualizarBotaoNiat(); }
     marcarLimpo('Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
-    toast(`Relatório ${registro.numero} salvo.`, 'ok');
+    if (separou) { carregandoForm = true; desenharCadeias(cadeias); carregandoForm = false; }
+    toast(`Relatório ${registro.numero} salvo.` + (separou ? ' As ações numeradas foram separadas, uma por linha.' : ''), 'ok', separou ? 6000 : 3500);
   } catch (e) {
     toast('Não foi possível salvar: ' + traduzErro(e), 'erro', 6000);
   } finally {
@@ -357,9 +385,7 @@ async function carregar(id) {
   carregandoForm = true;
   SST.escreverCampos(document.getElementById('form'), { ...(d.campos || {}), unidade: data.unidade });
   setSeverity(data.classificacao || (d.campos && d.campos.classificacao) || 'grave');
-  document.getElementById('cadeias-container').innerHTML = '';
-  cadeiaCount = 0;
-  (d.cadeias && d.cadeias.length ? d.cadeias : [[{}]]).forEach(linhas => novaCadeia(linhas));
+  desenharCadeias(d.cadeias);
   document.getElementById('situacao').innerHTML = SST.opcoesEtapa(data.tipo, data.situacao);
   document.getElementById('situacao-obs').value = data.situacao_obs || '';
   mostrarMotivo();

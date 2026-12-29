@@ -137,7 +137,7 @@ body { font-family: Arial, sans-serif; background: #e8e8e8; color: #1a1a1a; padd
 .num-input:focus { border-bottom-color: #1a3a5c; }
 .num-input::placeholder { text-transform: none; font-weight: normal; color: #999; }
 @media print { .num-input::placeholder { color: transparent; } }
-.col-head.w-status { width: 124px; background: #4a4a4a; }
+.col-head.w-status { width: 96px; background: #4a4a4a; }
 
 /* Linha de dados */
 .grade-linha {
@@ -173,7 +173,7 @@ body { font-family: Arial, sans-serif; background: #e8e8e8; color: #1a1a1a; padd
 .mcell.w-acao  { width: 130px; }
 .mcell.w-resp  { width: 100px; }
 .mcell.w-prazo { width: 80px;  }
-.mcell.w-status { width: 124px; padding: 4px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.mcell.w-status { width: 96px; padding: 4px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .mcell.w-status select { width: 100%; border: none; background: transparent; font-size: 11px; font-family: Arial, sans-serif; outline: none; cursor: pointer; }
 .mcell.w-status .concl { font-size: 9px; color: #2e7d32; }
 .grade-linha.st-concluida .mcell.w-status { background: #f1f9f1; border-color: #c8e6c9; }
@@ -229,7 +229,7 @@ body { font-family: Arial, sans-serif; background: #e8e8e8; color: #1a1a1a; padd
     input::placeholder, textarea::placeholder { color: transparent !important; }
     select { appearance: none; -webkit-appearance: none; }
   body { background: #fff; padding: 0; }
-  .toolbar, .cadeia-head-btns, .btn-nova-cadeia, .btn-x-linha { display: none !important; }
+  .toolbar, .cadeia-head-btns, .btn-nova-cadeia, .btn-x-linha, .w-status { display: none !important; }
   .page { box-shadow: none; }
   .mcell { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .cadeia-bloco { break-inside: avoid; }
@@ -366,6 +366,7 @@ body { padding: 0; }
 <script src="js/config.js?v=20261229"></script>
 <script src="js/app.js?v=20261229b"></script>
 <script src="js/modulos.js?v=20261229"></script>
-<script src="js/form-5pq.js?v=20261229"></script>
+<script src="js/acoes.js?v=20261229c"></script>
+<script src="js/form-5pq.js?v=20261229c"></script>
 </body>
 </html>
