@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Inspeção — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
-<link rel="stylesheet" href="css/app.css?v=20261229f">
-<link rel="stylesheet" href="css/modulos.css?v=20261229g">
+<link rel="stylesheet" href="css/app.css?v=20261229i">
+<link rel="stylesheet" href="css/modulos.css?v=20261229i">
 <style>
   .sst-main { max-width: 1080px; }
   .barra-insp { position: sticky; top: var(--topo, 0px); z-index: 30; background: var(--fundo, #f3f5f8); padding: 10px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -79,7 +79,7 @@
       <button class="btn" type="button" id="b-finalizar"><i data-ic="circle-check"></i><span>Finalizar</span></button>
       <button class="btn primario" type="button" id="b-salvar"><i data-ic="save"></i><span>Salvar</span></button>
     </div>
-    <div class="cab-print"><img src="img/logo-isafe.png" alt="iSafe"><div><b style="font-size:16px;color:var(--azul)">Relatório de inspeção de segurança</b><div id="cab-print-sub" style="font-size:12px;color:var(--cinza)"></div></div></div>
+    <div class="cab-print"><img src="img/logo-isafe.png" alt="iSafe"><div><b id="cab-print-t" style="font-size:16px;color:var(--azul)">Relatório de inspeção de segurança</b><div id="cab-print-sub" style="font-size:12px;color:var(--cinza)"></div></div></div>
 
     <div class="sst-card" style="padding:16px 18px;margin-bottom:14px">
       <div class="grade g4">
@@ -109,8 +109,8 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229h"></script>
-<script src="js/modulos.js?v=20261229"></script>
+<script src="js/app.js?v=20261229i"></script>
+<script src="js/modulos.js?v=20261229i"></script>
 <script src="js/checklist.js?v=20261229e"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
@@ -291,7 +291,7 @@ async function finalizar() {
   if (v) return toast(v, 'erro', 6000);
   if (semResp && !confirm(`${semResp} item(ns) do checklist sem resposta. Finalizar mesmo assim?`)) return;
   if (!(await salvar(true))) return;
-  if (!(await mudarSituacao('finalizada'))) return; toast('Inspeção finalizada. As ações seguem em Prevenção > Ações.', 'ok', 4500); aplicarModo();
+  if (!(await mudarSituacao('finalizada'))) return; toast('Inspeção finalizada. As ações seguem em ' + (insp.grupo === 'comite' ? 'Gestão de Segurança' : 'Prevenção') + ' > Ações.', 'ok', 4500); aplicarModo();
 }
 function aplicarModo() {
   const fin = insp.situacao === 'finalizada';
@@ -312,9 +312,11 @@ function aplicarModo() {
   ]);
   if (a.error || !a.data) { $('carregando').innerHTML = `<div class="vazio">${a.error ? esc(traduzErro(a.error)) : 'Inspeção não encontrada ou sem permissão.'}<br><br><a class="btn primario" href="inspecoes.html">Voltar</a></div>`; return; }
   insp = a.data; gestores = g.data || [];
-  const inc = insp.grupo === 'incendio', nomeInsp = inc ? insp.titulo : `${insp.nr} — ${insp.titulo}`;
-  document.querySelectorAll('.sst-lateral nav a').forEach(x => x.classList.toggle('ativo', x.dataset.k === (inc ? 'extintores' : 'inspecoes')));
-  $('voltar').href = inc ? 'extintores.html#inspecoes' : 'inspecoes.html#lista'; $('voltar').hidden = false;
+  const com = insp.grupo === 'comite', nomeInsp = insp.grupo === 'nr' ? `${insp.nr} — ${insp.titulo}` : insp.titulo;
+  const [menu, volta] = { nr: ['inspecoes', 'inspecoes.html#lista'], incendio: ['extintores', 'extintores.html#inspecoes'], comite: ['comite', 'comite.html#feitas'] }[insp.grupo];
+  document.querySelectorAll('.sst-lateral nav a').forEach(x => x.classList.toggle('ativo', x.dataset.k === menu));
+  $('voltar').href = volta; $('voltar').hidden = false;
+  if (com) { $('voltar').textContent = '‹ Checklists feitos'; $('cab-print-t').textContent = 'Checklist do Comitê de Segurança'; }
   podeEditar = insp.responsavel === eu.id || eu.papel === 'admin';
   const caminhos = insp.itens.flatMap(x => x.fotos || []);
   if (caminhos.length) { const { data } = await sb.storage.from('inspecoes').createSignedUrls(caminhos, 3600); (data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; }); }
@@ -327,7 +329,7 @@ function aplicarModo() {
   $('b-salvar').onclick = () => salvar();
   $('b-transferir').onclick = async () => {
     if (sujo && !(await salvar(true))) return;
-    const r = await MOD.transferir([{ id: insp.id, numero: insp.numero, responsavel: insp.responsavel }], 'inspecao');
+    const r = await MOD.transferir([{ id: insp.id, numero: insp.numero, responsavel: insp.responsavel }], insp.grupo === 'comite' ? 'comite' : 'inspecao');
     if (!r) return;
     insp.responsavel = r.novo;
     setTimeout(() => { if (eu.papel !== 'admin') location.href = $('voltar').href; else location.reload(); }, 1200);

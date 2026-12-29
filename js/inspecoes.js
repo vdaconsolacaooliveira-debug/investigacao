@@ -1,7 +1,8 @@
 /* =====================================================================
    Inspeções de Prevenção: o que é comum entre Inspeções de NR (inspecoes.html)
    e Instrumentos de combate a incêndio (extintores.html).
-   Grupo do checklist e da inspeção: 'nr' ou 'incendio'.
+   Também usado pelo Comitê de Segurança (comite.html).
+   Grupo do checklist e da inspeção: 'nr', 'incendio' ou 'comite'.
    ===================================================================== */
 window.INSP = (function () {
   const { esc, sb } = SST;
@@ -26,10 +27,10 @@ window.INSP = (function () {
     }));
   }
   const kpi = (v, r, s, cls = '') => `<div class="sst-card kpi-m ${cls}"><div class="v">${v}</div><div class="r">${r}</div><div class="s">${s}</div></div>`;
-  function kpis(insps) {
+  function kpis(insps, rotulo = 'Inspeções no mês') {
     const mes = SST.hojeISO().slice(0, 7), acs = acoes(insps), atr = acs.filter(a => a.sit === 'atrasada').length;
     const tot = insps.map(i => CHECK.contar(i.itens)), c = tot.reduce((a, x) => a + x.c, 0), nc = tot.reduce((a, x) => a + x.ncConf, 0);
-    return kpi(insps.filter(i => i.data.startsWith(mes)).length, 'Inspeções no mês', `${insps.length} no total`) +
+    return kpi(insps.filter(i => i.data.startsWith(mes)).length, rotulo, `${insps.length} no total`) +
       kpi(c + nc ? Math.round(100 * c / (c + nc)) + '%' : '—', 'Conformidade geral', `${c} conformes · ${nc} não conformes`) +
       kpi(acs.filter(a => ABERTAS.includes(a.sit)).length, 'Ações abertas', `${acs.filter(a => a.sit === 'concluida').length} concluídas`) +
       kpi(atr, 'Ações atrasadas', 'prazo vencido', atr ? 'alerta-kpi' : 'ok-kpi');
@@ -39,9 +40,9 @@ window.INSP = (function () {
     return `<b>${c.pct}%</b> conforme<span class="sub">${c.c} C · ${c.nc} NC${c.el ? ` · ${c.el} destaque(s)` : ''}</span>`;
   }
   // Lista de inspeções; clicar na linha abre
-  function tabela(el, l, unNome, vazio) {
-    const nomeDe = i => i.grupo === 'incendio' ? esc(i.titulo) : `<b>${esc(i.nr)}</b> — ${esc(i.titulo)}`;
-    el.innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Nº</th><th>Inspeção</th><th>Unidade / local</th><th>Data</th><th>Resultado</th><th>Ações</th><th>Situação</th></tr></thead><tbody>
+  function tabela(el, l, unNome, vazio, coluna = 'Inspeção') {
+    const nomeDe = i => i.grupo !== 'nr' ? esc(i.titulo) : `<b>${esc(i.nr)}</b> — ${esc(i.titulo)}`;
+    el.innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Nº</th><th>${coluna}</th><th>Unidade / local</th><th>Data</th><th>Resultado</th><th>Ações</th><th>Situação</th></tr></thead><tbody>
       ${l.map(i => { const c = CHECK.contar(i.itens), ai = acoes([i]), ab = ai.filter(a => ABERTAS.includes(a.sit)).length; return `<tr data-i="${i.id}">
         <td class="num">${esc(i.numero)}</td><td>${nomeDe(i)}</td><td>${esc(unNome(i.unidade))}<span class="sub">${esc(i.local || '')}</span></td><td>${SST.dataBR(i.data)}</td>
         <td>${resultado(c)}</td>
@@ -53,26 +54,26 @@ window.INSP = (function () {
   const buscar = (i, termos) => termos.every(t => MOD.norm([i.numero, i.nr, i.titulo, i.local].join(' ')).includes(t));
 
   // Cartão de escolha: uma norma ou um instrumento, com a última inspeção
-  function cartao({ chave, selo, icone, titulo, detalhe, insps, extra = '' }) {
+  function cartao({ chave, selo, icone, titulo, detalhe, insps, extra = '', rotulo = 'Inspecionar', ultimo = 'Última inspeção', vazio = 'Ainda não inspecionado' }) {
     const u = insps[0], c = u && CHECK.contar(u.itens), ab = acoes(insps).filter(a => ABERTAS.includes(a.sit)).length;
     return `<div class="sst-card cart-insp"><button type="button" data-inspecionar="${esc(chave)}">
         <span class="cart-ic">${SST.ic(icone, 22)}</span>
         <span class="cart-t">${selo ? `<em>${esc(selo)}</em>` : ''}<b>${esc(titulo)}</b><small>${detalhe}</small>
-        <small>${u ? `Última inspeção: ${SST.dataBR(u.data)}${c.pct === null ? '' : ` · ${c.pct}% conforme`}${ab ? ` · ${ab} ação(ões) aberta(s)` : ''}` : 'Ainda não inspecionado'}</small></span>
-        <span class="cart-ir">Inspecionar ${SST.ic('chevron-right', 14)}</span></button>${extra}</div>`;
+        <small>${u ? `${ultimo}: ${SST.dataBR(u.data)}${c.pct === null ? '' : ` · ${c.pct}% conforme`}${ab ? ` · ${ab} ação(ões) aberta(s)` : ''}` : vazio}</small></span>
+        <span class="cart-ir">${rotulo} ${SST.ic('chevron-right', 14)}</span></button>${extra}</div>`;
   }
 
   // Abre a inspeção com uma cópia dos itens do checklist escolhido
-  async function nova({ titulo, modelos, itens, unidades, valores = {} }) {
+  async function nova({ exemplo = 'Fábrica de ração — moega', titulo, modelos, itens, unidades, valores = {} }) {
     const qtd = m => itens.filter(i => i.modelo_id === m.id).length;
     const varios = modelos.length > 1;
-    const v = await MOD.janela({ titulo, botao: 'Começar inspeção',
+    const v = await MOD.janela({ titulo, botao: 'Começar',
       valores: { data: SST.hojeISO(), unidade: unidades.length === 1 ? unidades[0].sigla : '', ...valores },
       campos: [
         ...(varios ? [{ k: 'modelo', rot: 'Checklist', tipo: 'select', ob: true, inteiro: true, op: [['', 'Escolha…'], ...modelos.map(m => [m.id, `${m.titulo} (${qtd(m)} itens)`])] }] : []),
         { k: 'unidade', rot: 'Unidade', tipo: 'select', ob: true, op: [['', 'Escolha…'], ...unidades.map(u => [u.sigla, u.nome])] },
         { k: 'data', rot: 'Data', tipo: 'date', ob: true },
-        { k: 'local', rot: 'Local / área inspecionada', inteiro: true, attrs: 'placeholder="Ex.: Fábrica de ração — moega" maxlength="200"' }
+        { k: 'local', rot: 'Local / área inspecionada', inteiro: true, attrs: `placeholder="Ex.: ${esc(exemplo)}" maxlength="200"` }
       ],
       html: varios ? '' : `<p style="margin:10px 0 0;font-size:12.5px;color:var(--cinza)">Checklist com ${qtd(modelos[0])} itens.</p>` });
     if (!v) return;

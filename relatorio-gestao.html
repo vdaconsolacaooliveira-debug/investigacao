@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Relatório geral da gestão — iSafe</title>
+<link rel="icon" href="img/favicon.png?v=2">
+<link rel="stylesheet" href="css/app.css?v=20261229i">
+<link rel="stylesheet" href="css/painel-acoes.css?v=20261229h">
+<style>
+  .cab-lista { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .cab-lista p { margin: 0; font-size: 13px; color: var(--cinza); }
+  .modo { display: inline-flex; border: 1px solid var(--borda); border-radius: 8px; overflow: hidden; background: #fff; }
+  .modo button { border: none; background: none; padding: 8px 14px; font: inherit; font-size: 13px; cursor: pointer; color: var(--cinza); }
+  .modo button.on { background: var(--azul); color: #fff; font-weight: 600; }
+
+  .kpis.k3 { grid-template-columns: repeat(3, 1fr); }
+  .kpis.k3 button.kpi { font: inherit; text-align: left; cursor: pointer; }
+  .kpis.k3 button.kpi.on { box-shadow: 0 0 0 2px var(--azul); }
+  @media (max-width: 700px) { .kpis.k3 { grid-template-columns: 1fr; } }
+  .inv { margin-bottom: 14px; overflow: hidden; }
+  .inv-cab { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start; padding: 14px 18px 10px; border-bottom: 1px solid #eef0f3; }
+  .inv-cab .num { font-family: Consolas, "Courier New", monospace; font-weight: 700; font-size: 16px; color: var(--azul); text-decoration: none; white-space: nowrap; }
+  .inv-cab .num:hover { text-decoration: underline; }
+  .inv-cab .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: #374151; }
+  .inv-cab .meta span b { color: var(--cinza); font-weight: 600; margin-right: 3px; }
+  .inv-cab .tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 800px) { .inv-cab { grid-template-columns: 1fr; } .inv-cab .tags { justify-content: flex-start; } }
+
+  table.tabela.acoes-t td, table.tabela.acoes-t th { padding: 8px 10px; font-size: 12.5px; vertical-align: top; }
+  table.tabela.acoes-t tbody tr { cursor: default; }
+  .origem { font-size: 11px; color: var(--cinza); display: block; margin-top: 2px; }
+  .origem b { color: #374151; font-weight: 600; }
+  .fonte { display: block; font-size: 10px; color: #9aa5b1; font-style: italic; }
+  .sem-acoes { padding: 12px 18px; font-size: 12.5px; color: #8a6510; background: #fffaf0; }
+  @media print {
+    @page { size: A4 landscape; margin: 11mm; }
+    body.sst-app { background: #fff; }
+    .sst-main.pa { padding: 0; max-width: none; }
+    .filtros, .modo, .ao-vivo, .sst-titulo .btn, .acoes-f { display: none !important; }
+    .graf, .inv { break-inside: avoid; }
+    .inv.grande { break-inside: auto; }
+    .tabela-wrap { overflow: visible; }
+  }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+
+<main class="sst-main pa viz-root">
+  <div class="sst-titulo">
+    <div>
+      <h1>Relatório geral da gestão</h1>
+      <p id="sub">Indicadores, gráficos e todas as ações dos gestores, vindas de investigação, prevenção ou Comitê. A situação pode ser mudada na lista.</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="ao-vivo" id="ao-vivo" title="Atualização automática"><i></i><span>Conectando…</span></span>
+      <button class="btn" id="b-csv" type="button"><i data-ic="file-spreadsheet"></i><span>Exportar planilha</span></button>
+      <button class="btn primario" id="b-pdf" type="button"><i data-ic="file-down"></i><span>Relatório A4 (PDF)</span></button>
+    </div>
+  </div>
+
+  <div class="sst-card filtros pa-f">
+    <label>Unidade<select id="f-unidade"><option value="">Todas</option></select></label>
+    <label id="lb-tecnico">Quem acompanha<select id="f-tecnico"><option value="">Todos</option></select></label>
+    <label>Gestor<select id="f-quem"><option value="">Todos os gestores</option></select></label>
+    <label>Origem da ação<select id="f-origem"><option value="">Todas as origens</option><option value="investigacao">Investigação</option><option value="prevencao">Prevenção</option><option value="comite">Comitê de Segurança</option></select></label>
+    <label>Situação<select id="f-sit">
+      <option value="">Todas</option><option value="abertas">Abertas (pendente, em andamento, atrasada)</option>
+      <option value="atrasada">Atrasadas</option><option value="pendente">Pendentes</option><option value="andamento">Em andamento</option>
+      <option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option></select></label>
+    <label>Filtrar data por<select id="f-base">
+      <option value="prazo">Prazo da ação</option><option value="criada">Data de criação da ação</option>
+      <option value="ocorrencia">Data do documento de origem</option><option value="conclusao">Data de conclusão</option></select></label>
+    <label>De<input type="date" id="f-de"></label>
+    <label>Até<input type="date" id="f-ate"></label>
+    <div class="linha-btn"><button class="btn pequeno" id="b-limpar" type="button" style="height:36px">Limpar filtros</button></div>
+    <div class="periodos" id="periodos">
+      <button data-p="mes">Este mês</button><button data-p="30">Últimos 30 dias</button><button data-p="90">Últimos 90 dias</button>
+      <button data-p="ano">Este ano</button><button data-p="prox30">Vencem nos próximos 30 dias</button><button data-p="">Todo o período</button>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+  <div class="kpis k3" id="kpis-origem"></div>
+
+  <div class="grade g3">
+    <section class="sst-card graf">
+      <h3>Situação das ações</h3>
+      <p class="sub">Atrasada = prazo vencido e ainda não concluída.</p>
+      <div class="area"><canvas id="g-sit" role="img" aria-label="Ações por situação"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Criadas × concluídas por mês</h3>
+      <p class="sub">Linha: ações abertas acumuladas no fim de cada mês.</p>
+      <div class="area"><canvas id="g-mes" role="img" aria-label="Ações criadas e concluídas por mês"></canvas></div>
+    </section>
+  </div>
+
+  <div class="grade">
+    <section class="sst-card graf" id="bl-gestor">
+      <h3>Ações por gestor</h3>
+      <p class="sub">Quem está devendo o quê. Clique numa barra para filtrar.</p>
+      <div class="area alta"><canvas id="g-gestor" role="img" aria-label="Ações por gestor"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Ações por unidade</h3>
+      <p class="sub">Clique numa barra para filtrar a unidade.</p>
+      <div class="area alta"><canvas id="g-un" role="img" aria-label="Ações por unidade"></canvas></div>
+    </section>
+  </div>
+
+  <div class="grade">
+    <section class="sst-card graf">
+      <h3>De onde vieram as ações</h3>
+      <p class="sub">Investigação, Prevenção ou Comitê. Clique numa barra para filtrar.</p>
+      <div class="area"><canvas id="g-origem" role="img" aria-label="De onde vieram as ações"></canvas></div>
+    </section>
+    <section class="sst-card graf">
+      <h3>Tempo de atraso</h3>
+      <p class="sub">Ações atrasadas, por dias além do prazo.</p>
+      <div class="area"><canvas id="g-atraso" role="img" aria-label="Tempo de atraso"></canvas></div>
+    </section>
+  </div>
+
+  <div class="cab-lista">
+    <p id="resumo"></p>
+    <div class="acoes-f" style="align-items:center">
+      <input id="f-busca" type="search" placeholder="Pesquisar ação, gestor ou documento…">
+      <div class="modo" role="group" aria-label="Forma de exibir">
+        <button type="button" data-modo="lista" class="on">Lista de ações</button>
+        <button type="button" data-modo="gestor">Por gestor</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="sst-card bloco" id="v-lista">
+    <div class="cab">
+      <div><h3>Lista de ações</h3><p class="sub" style="margin:0" id="lista-sub"></p></div>
+          </div>
+    <div class="tabela-wrap" id="t-acoes"></div>
+  </section>
+
+  <div id="v-gestor" hidden></div>
+</main>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/chart.umd.min.js"></script>
+<script src="js/vendor/jspdf.umd.min.js"></script>
+<script src="js/vendor/jspdf.plugin.autotable.min.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229i"></script>
+<script src="js/painel-acoes.js?v=20261229i"></script>
+<script>
+// O que é só do Relatório geral da gestão: resumo por origem e a visão por gestor.
+// Filtros, indicadores, gráficos, lista e PDF vêm de js/painel-acoes.js.
+let modo = SST.param('modo') === 'gestor' ? 'gestor' : 'lista';
+
+function porGestor() {
+  const g = {}; filtradas().forEach(a => (g[a.gestor_id] = g[a.gestor_id] || { nome: a.quem, l: [] }).l.push(a));
+  const ordem = { atrasada: 0, andamento: 1, pendente: 2, concluida: 3, cancelada: 4 };
+  return Object.values(g).map(x => ({ ...x, c: contar(x.l), l: x.l.sort((a, b) => ordem[a.sit] - ordem[b.sit] || (a.prazoISO || '9999').localeCompare(b.prazoISO || '9999')) }))
+    .sort((a, b) => b.c.atrasada - a.c.atrasada || b.c.abertas - a.c.abertas || a.nome.localeCompare(b.nome));
+}
+function blocoGestor({ nome, l, c }) {
+  return `<section class="sst-card inv ${l.length > 6 ? 'grande' : ''}">
+    <div class="inv-cab"><b class="num" style="font-family:inherit">${esc(nome)}</b>
+      <div class="meta"><span><b>Abertas</b>${c.abertas}</span><span><b>Atrasadas</b>${c.atrasada}</span><span><b>Concluídas</b>${c.concluida} de ${c.validas}</span></div>
+      <div class="tags">${c.atrasada ? '<span class="selo ja">Em atraso</span>' : c.abertas ? '<span class="selo ok">Em dia</span>' : '<span class="selo ok">Tudo concluído</span>'}</div></div>
+    <div class="tabela-wrap"><table class="tabela acoes-t"><thead><tr><th style="width:3%">#</th><th style="width:36%">Ação</th><th style="width:26%">Origem</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>
+      ${l.map((a, i) => `<tr><td>${i + 1}</td><td>${esc(a.oque)}${a.detalhe && a.detalhe !== a.oque ? `<span class="origem">${esc(a.detalhe)}</span>` : ''}</td><td>${origemHTML(a)}</td>
+        <td><span class="${a.sit === 'atrasada' ? 'prazo-atr' : ''}">${a.prazoISO ? SST.dataBR(a.prazoISO) : esc(a.prazo || '—')}</span>${diasAtraso(a) ? `<span class="dias">${diasAtraso(a)} dia(s) de atraso</span>` : ''}</td>
+        <td><span class="st"><i style="background:${css('--st-' + a.sit)}"></i>${STATUS_ACAO[a.sit].rotulo}</span>${a.concluida_em ? `<span class="origem">em ${SST.dataBR(a.concluida_em)}</span>` : ''}</td></tr>`).join('')}
+      </tbody></table></div></section>`;
+}
+function aposDesenhar() {
+  const og = val('f-origem'), el = $('f-origem'); el.value = '';
+  const l = filtradas(true); el.value = og;
+  $('kpis-origem').innerHTML = Object.entries(ORIGENS).map(([k, r]) => { const c = contar(l.filter(a => a.area === k));
+    return `<button type="button" class="sst-card kpi ${og === k ? 'on' : ''} ${c.atrasada ? 'alerta-kpi' : ''}" data-og="${k}" aria-pressed="${og === k}"><div class="r" style="margin:0 0 4px">${r}</div><div class="v">${c.abertas}</div><div class="s">abertas · ${c.atrasada} atrasada(s) · ${c.concluida} concluída(s)</div></button>`; }).join('');
+  $('kpis-origem').querySelectorAll('[data-og]').forEach(b => b.onclick = () => { el.value = og === b.dataset.og ? '' : b.dataset.og; desenhar(); });
+  const g = porGestor();
+  $('resumo').textContent = `No filtro: ${g.length} ${g.length === 1 ? 'gestor' : 'gestores'} com ação.`;
+  $('v-lista').hidden = modo !== 'lista'; $('v-gestor').hidden = modo !== 'gestor';
+  document.querySelectorAll('.modo button').forEach(b => b.classList.toggle('on', b.dataset.modo === modo));
+  if (modo === 'gestor') $('v-gestor').innerHTML = g.map(blocoGestor).join('') || '<div class="sst-card vazio">Nenhuma ação no filtro atual.</div>';
+}
+document.querySelectorAll('.modo button').forEach(b => b.onclick = () => { modo = b.dataset.modo; aposDesenhar(); });
+const resumoPDF = () => 'Abertas por origem: ' + Object.entries(ORIGENS).map(([k, r]) => { const c = contar(filtradas().filter(a => a.area === k)); return `${r}: ${c.abertas} (${c.atrasada} atrasadas)`; }).join('  |  ');
+
+iniciarPainel({ menu: 'geralgestao', area: 'gestao', arquivo: 'relatorio-geral-gestao', tituloPDF: 'Relatório Geral da Gestão de Segurança', graficosPDF: true,
+  subTecnico: 'As ações atribuídas a você: indicadores, gráficos e lista completa.', aposDesenhar, resumoPDF });
+</script>
+</body>
+</html>

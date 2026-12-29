@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Usuários — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
-<link rel="stylesheet" href="css/app.css?v=20261229f">
+<link rel="stylesheet" href="css/app.css?v=20261229i">
+<style>
+  .sel-papel { font: inherit; font-size: 12.5px; padding: 5px 6px; border: 1px solid #cfd5dd; border-radius: 6px; background: #fff; }
+  .ck-comite { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+  .ck-comite input { accent-color: var(--azul); width: auto; }
+</style>
 </head>
 <body class="sst-app">
 <header id="sst-appbar"></header>
@@ -22,6 +27,8 @@
   <div class="alerta info">
     <b>Administrador</b> vê e edita os relatórios de todos desta empresa e gerencia os usuários dela.
     <b>Usuário padrão</b> vê e edita só os relatórios pelos quais é responsável.
+    <b>Gestor</b> vê só a Gestão de Segurança: as ações atribuídas a ele e, se for do Comitê, os checklists do Comitê.
+    <b>Comitê de Segurança</b> é uma marcação à parte: vale para qualquer papel.
     Cada usuário só enxerga os dados das empresas em que tem acesso.
   </div>
 
@@ -37,7 +44,8 @@
     <div class="campo"><label for="n-nome">Nome completo</label><input id="n-nome" autocomplete="off" required></div>
     <div class="campo"><label for="n-email">E-mail</label><input id="n-email" type="email" autocomplete="off" required></div>
     <div class="campo"><label for="n-papel">Papel</label>
-      <select id="n-papel"><option value="padrao">Usuário padrão</option><option value="admin">Administrador</option></select></div>
+      <select id="n-papel"><option value="padrao">Usuário padrão</option><option value="admin">Administrador</option><option value="gestor">Gestor (só Gestão de Segurança)</option></select></div>
+    <div class="campo"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="n-comite" style="width:auto"> Faz parte do Comitê de Segurança</label></div>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="btn" value="cancelar" type="submit" formnovalidate>Cancelar</button>
       <button class="btn primario" id="n-ok" type="button"><i data-ic="user-plus"></i><span>Criar acesso</span></button>
@@ -81,7 +89,7 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229h"></script>
+<script src="js/app.js?v=20261229i"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 let eu, lista = [];
@@ -93,16 +101,17 @@ function linha(u) {
   if (!proprio && !u.super_admin) {
     if (u.situacao === 'ativo') acoes.push(`<button class="btn pequeno perigo" data-a="bloquear">${SST.ic('lock', 14)}<span>Bloquear</span></button>`);
     else acoes.push(`<button class="btn pequeno" data-a="ativar">${SST.ic('lock-open', 14)}<span>Reativar</span></button>`);
-    acoes.push(u.papel === 'admin'
-      ? `<button class="btn pequeno" data-a="padrao">${SST.ic('user', 14)}<span>Tornar padrão</span></button>`
-      : `<button class="btn pequeno" data-a="admin">${SST.ic('shield-check', 14)}<span>Tornar administrador</span></button>`);
     acoes.push(`<button class="btn pequeno" data-a="senha" title="Gerar nova senha provisória">${SST.ic('key-round', 14)}<span>Nova senha</span></button>`);
     acoes.push(`<button class="btn pequeno perigo" data-a="remover" title="Remover desta empresa">${SST.ic('trash-2', 14)}<span>Remover</span></button>`);
   }
-  const papel = u.super_admin ? 'Gestora iSafe' : u.papel === 'admin' ? 'Administrador' : 'Padrão';
+  const papel = { admin: 'Administrador', padrao: 'Padrão', gestor: 'Gestor' };
+  // o próprio papel não se muda; participar do Comitê, sim
+  const celPapel = u.super_admin ? '<span class="etiqueta admin">Gestora iSafe</span>' : proprio ? `<span class="etiqueta ${u.papel}">${papel[u.papel]}</span>`
+    : `<select class="sel-papel" data-papel aria-label="Papel de ${esc(u.nome || u.email)}">${Object.entries(papel).map(([k, t]) => `<option value="${k}" ${k === u.papel ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   return `<tr data-id="${u.id}" style="cursor:default">
     <td><b>${esc(u.nome || '—')}</b>${proprio ? ' <span class="sub" style="display:inline">(você)</span>' : ''}<span class="sub">${esc(u.email)}</span></td>
-    <td><span class="etiqueta ${u.super_admin ? 'admin' : u.papel}">${papel}</span></td>
+    <td>${celPapel}</td>
+    <td><label class="ck-comite"><input type="checkbox" data-comite ${u.comite ? 'checked' : ''} aria-label="${esc(u.nome || u.email)} faz parte do Comitê de Segurança"> ${u.comite ? 'Membro' : 'Não'}</label></td>
     <td><span class="etiqueta ${u.situacao}">${u.situacao === 'ativo' ? 'Ativo' : 'Bloqueado'}</span></td>
     <td style="white-space:nowrap">${SST.dataHoraBR(u.criado_em)}</td>
     <td>${esc(u._qtd ?? 0)}</td>
@@ -112,9 +121,16 @@ function linha(u) {
 
 function desenhar() {
   $('todos').innerHTML = lista.length ? `<table class="tabela"><thead><tr>
-    <th>Nome / e-mail</th><th>Papel</th><th>Situação</th><th>Acesso desde</th><th>Relatórios</th><th></th>
+    <th>Nome / e-mail</th><th>Papel</th><th>Comitê</th><th>Situação</th><th>Acesso desde</th><th>Relatórios</th><th></th>
   </tr></thead><tbody>${lista.map(linha).join('')}</tbody></table>`
     : `<div class="vazio"><div class="ic">${SST.ic('users', 40)}</div>Nenhum usuário nesta empresa ainda. Use "Novo usuário".</div>`;
+  document.querySelectorAll('[data-papel]').forEach(s => s.onchange = () => agir(s.closest('tr').dataset.id, s.value));
+  document.querySelectorAll('[data-comite]').forEach(c => c.onchange = async () => {
+    const u = lista.find(x => x.id === c.closest('tr').dataset.id), { error } = await sb.from('membros').update({ comite: c.checked }).eq('perfil_id', u.id).eq('empresa_id', eu.empresa.id);
+    if (error) toast(traduzErro(error), 'erro');
+    else { u.comite = c.checked; toast(u.comite ? `${u.nome || u.email} entrou no Comitê de Segurança e na lista de gestores.` : `${u.nome || u.email} saiu do Comitê. As ações dele continuam registradas.`, 'ok', 5000); }
+    desenhar();
+  });
   document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => agir(b.closest('tr').dataset.id, b.dataset.a));
 }
 
@@ -141,15 +157,16 @@ async function agir(id, acao) {
     return;
   }
   const mudanca = { ativar: { situacao: 'ativo' }, bloquear: { situacao: 'bloqueado' },
-                    admin: { papel: 'admin' }, padrao: { papel: 'padrao' } }[acao];
+                    admin: { papel: 'admin' }, padrao: { papel: 'padrao' }, gestor: { papel: 'gestor' } }[acao];
   const textos = {
     bloquear: `Bloquear o acesso de ${u.nome || u.email} a esta empresa? Os relatórios dele continuam guardados.`,
     admin: `Tornar ${u.nome || u.email} Administrador desta empresa? Ele vai ver e editar os relatórios de todos e gerenciar usuários.`,
-    padrao: `Tirar o acesso de Administrador de ${u.nome || u.email}?`
+    padrao: u.papel === 'admin' ? `Tirar o acesso de Administrador de ${u.nome || u.email}?` : `Dar a ${u.nome || u.email} acesso de usuário padrão? Ele passa a ver as telas de Investigações, Prevenção e Higiene Ocupacional.`,
+    gestor: `Tornar ${u.nome || u.email} Gestor? Ele passa a ver só a Gestão de Segurança e as ações atribuídas a ele.${u._qtd ? `\n\nAtenção: ele é responsável por ${u._qtd} relatório(s) e deixa de vê-los. Transfira antes, se for o caso.` : ''}`
   };
-  if (textos[acao] && !confirm(textos[acao])) return;
+  if (textos[acao] && !confirm(textos[acao])) return desenhar();
   const { error } = await sb.from('membros').update(mudanca).eq('perfil_id', id).eq('empresa_id', eu.empresa.id);
-  if (error) return toast(traduzErro(error), 'erro');
+  if (error) { toast(traduzErro(error), 'erro'); return desenhar(); }
   Object.assign(u, mudanca);
   toast('Usuário atualizado.', 'ok');
   desenhar();
@@ -163,7 +180,14 @@ function abrirNovo() {
     if (!email) return toast('Informe o e-mail.', 'erro');
     $('n-ok').disabled = true;
     try {
-      const r = await SST.gerenciarUsuarios({ acao: 'criar', empresa_id: eu.empresa.id, nome, email, papel });
+      const r = await SST.gerenciarUsuarios({ acao: 'criar', empresa_id: eu.empresa.id, nome, email, papel: papel === 'gestor' ? 'padrao' : papel });
+      // papel gestor e Comitê são gravados logo depois de criar o acesso
+      const comite = $('n-comite').checked;
+      if (papel === 'gestor' || comite) {
+        const { data: m, error } = await sb.from('equipe').select('id').eq('email', String(r.email || email).toLowerCase()).maybeSingle();
+        const { error: e2 } = m ? await sb.from('membros').update({ comite, ...(papel === 'gestor' ? { papel } : {}) }).eq('perfil_id', m.id).eq('empresa_id', eu.empresa.id) : { error: error || new Error('usuário não localizado') };
+        if (e2) toast('Acesso criado, mas confira o papel e o Comitê na lista: ' + traduzErro(e2), 'erro', 9000);
+      }
       $('dlg-novo').close();
       if (r.novo) mostrarSenha('Acesso criado', `<b>${esc(r.nome)}</b> (${esc(r.email)}) já pode entrar com a senha provisória:`, r.email, r.senha);
       else toast(`${r.nome} já tinha login no iSafe e agora também acessa ${eu.empresa.nome}. A senha dele continua a mesma.`, 'ok', 7000);

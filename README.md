@@ -17,6 +17,9 @@ Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 P
 | `relatorio-geral.html` | Relatório geral das investigações: indicadores, gráficos, lista de ações com mudança de situação e visão por investigação (planilha e PDF) |
 | `acoes-prevencao.html` | Ações da prevenção: quem cobrar, gráficos e lista das ações das inspeções de NR e de combate a incêndio |
 | `relatorio-prevencao.html` | Relatório geral da prevenção: indicadores, gráficos, lista de ações e visão por inspeção (planilha e PDF) |
+| `comite.html` | Comitê de Segurança: preencher checklists do Comitê, checklists feitos, membros e, para o Administrador, montar checklists |
+| `acoes-gestao.html` | Ações dos gestores, com a origem de cada uma (investigação, prevenção ou Comitê) |
+| `relatorio-gestao.html` | Relatório geral da gestão: indicadores, gráficos, lista e visão por gestor (planilha e PDF) |
 | `acoes-painel.html` | Painel de Ações: todas as áreas. Usa, como as quatro páginas acima, `js/painel-acoes.js` |
 | `usuarios.html` | Aprovação e gestão de usuários (só Administrador) |
 | `historico.html` | Histórico de alterações: quem alterou o quê e quando (só Administrador) |
@@ -33,6 +36,9 @@ Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 P
 - **Acesso:** o primeiro cadastro vira Administrador. Os demais entram pendentes até o Administrador aprovar.
   - Administrador: vê e edita todos os relatórios, exclui relatórios, gerencia usuários.
   - Padrão: vê e edita só os relatórios dos quais é responsável (os que criou e os que o Administrador designou para ele).
+  - Gestor: vê só a Gestão de Segurança, com as ações atribuídas a ele. Não abre investigações, EPI nem inspeções da Prevenção.
+  - Comitê de Segurança: marcação à parte, em Usuários, que vale para qualquer papel. Libera os checklists do Comitê e a criação de ações, e inclui a pessoa na lista de gestores.
+- **Ações dos gestores:** a ação continua no documento de origem. `acoes_gestor` só liga uma ação de NIAT ou 5 Porquês a um gestor; `acoes_comite` guarda as criadas pelo Comitê. A função `acoes_gestao()` junta tudo e entrega a cada gestor só as dele.
 - **Edição ao mesmo tempo:** se um relatório ou inspeção mudou depois que você o abriu, o sistema avisa antes de salvar e deixa escolher entre voltar, abrir a versão atual ou salvar por cima.
 - **Cópia de segurança:** o plano gratuito do Supabase não faz cópia automática. Em Configurações, o Administrador baixa um .zip com dados e fotos.
 - **Higiene Ocupacional:** reúne o eSocial S-2240. Os colaboradores, as funções e os CAs continuam cadastrados em Prevenção > EPI.

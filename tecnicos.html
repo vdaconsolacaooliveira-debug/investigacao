@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Técnicos, gestores e unidades — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
-<link rel="stylesheet" href="css/app.css?v=20261229f">
+<link rel="stylesheet" href="css/app.css?v=20261229i">
 <style>
   .secao-cfg { margin: 26px 0 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
   .secao-cfg h2 { margin: 0; font-size: 17px; color: var(--azul); }
@@ -68,7 +68,7 @@
   <div class="tecs" id="tecs"><div class="carregando" style="min-height:160px"><div><div class="giro"></div>Carregando…</div></div></div>
 
   <div class="secao-cfg">
-    <div><h2>Gestores</h2><p>Responsáveis pelas ações geradas nas inspeções. Clique no nome ou no cargo para editar.</p></div>
+    <div><h2>Gestores</h2><p>Responsáveis pelas ações das inspeções e do plano de ação da Gestão. Quem é marcado no Comitê, em Usuários, entra aqui sozinho. Clique no nome ou no cargo para editar.</p></div>
   </div>
   <div class="sst-card">
     <div class="tabela-wrap"><table class="tabela unidades"><thead><tr>
@@ -101,7 +101,7 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229h"></script>
+<script src="js/app.js?v=20261229i"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
@@ -218,7 +218,7 @@ function desenharGestores() {
   const uns = unidades.filter(u => u.ativa);
   $('t-gestores').innerHTML = gestores.map(g => `
     <tr data-g="${g.id}" class="${g.ativo ? '' : 'inativa'}">
-      <td><input data-c="nome" value="${esc(g.nome)}"></td>
+      <td><input data-c="nome" value="${esc(g.nome)}">${g.perfil_id ? '<span class="sub">tem login no iSafe</span>' : ''}</td>
       <td><input data-c="cargo" value="${esc(g.cargo)}"></td>
       <td><details class="g-uns"><summary style="cursor:pointer;font-size:12.5px">${(g.unidades || []).length ? (g.unidades || []).map(s => esc((unidades.find(u => u.sigla === s) || {}).nome || s)).join(', ') : '<span style="color:#9aa5b1">todas</span>'}</summary>
         <div class="chips" style="margin-top:6px">${uns.map(u => `<label class="chip ${(g.unidades || []).includes(u.sigla) ? 'on' : ''}"><input type="checkbox" data-u="${u.sigla}" ${(g.unidades || []).includes(u.sigla) ? 'checked' : ''}>${esc(u.nome)}</label>`).join('')}</div></details></td>

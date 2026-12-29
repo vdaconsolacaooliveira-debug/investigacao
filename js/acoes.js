@@ -103,5 +103,19 @@ window.ACOES = (function () {
     });
   }
 
-  return { numerados, separar, separarLinha, causaDa, daLinha, naLinha, temAcao, doRelatorio, alterar, mudarStatus };
+  // Id definitivo da ação, gravando-o no relatório se ela ainda não tiver (relatórios antigos)
+  async function garantirChave(r, chave) {
+    const soltas = r.tipo === 'niat' ? (r.dados.acoes || []) : (r.dados.cadeias || []).flat();
+    if (soltas.some(a => a && a.id === chave)) return chave;
+    let id = chave;
+    await alterar(r.id, (d, tipo) => {
+      const a = tipo === 'niat' ? (d.acoes || []).find((x, i) => (x.id || 'i' + i) === chave) : d.cadeias.flat().find(l => l.id === chave);
+      if (!a) throw new Error('Ação não encontrada. Recarregue a página.');
+      if (!a.id) a.id = SST.novoId();
+      id = a.id;
+    });
+    return id;
+  }
+
+  return { garantirChave, numerados, separar, separarLinha, causaDa, daLinha, naLinha, temAcao, doRelatorio, alterar, mudarStatus };
 })();
