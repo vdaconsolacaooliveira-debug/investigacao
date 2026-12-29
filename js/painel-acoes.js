@@ -30,8 +30,8 @@ async function carregarGestao() {
   const { data, error } = await sb.rpc('acoes_gestao');
   if (error) throw error;
   const link = { niat: 'niat.html?id=', '5pq': 'cincoporques.html?id=', insp: 'inspecao.html?id=' };
-  return data.map(a => ({ ...a, link: a.abre && link[a.tipo] ? link[a.tipo] + a.rid : '', uns: a.unidade ? [a.unidade] : [], ocorrISO: a.data, criadaISO: a.criada, tecnico_nome: a.tecnico_nome || '—',
-    nc: a.tipo === 'insp' ? a.detalhe : '', origem: [ORIGENS[a.area], a.tipo === 'comite' ? '' : a.numero, a.norma || ''].filter(Boolean).join(' — '), busca: a.detalhe }));
+  return data.map(a => ({ ...a, link: a.reuniao ? 'reuniao.html?id=' + a.reuniao : a.abre && link[a.tipo] ? link[a.tipo] + a.rid : '', uns: a.unidade ? [a.unidade] : [], ocorrISO: a.data, criadaISO: a.criada, tecnico_nome: a.tecnico_nome || '—',
+    nc: a.tipo === 'insp' ? a.detalhe : '', origem: [ORIGENS[a.area], a.tipo === 'comite' && a.numero === 'Ação do Comitê' ? '' : a.numero, a.norma || ''].filter(Boolean).join(' — '), busca: a.detalhe }));
 }
 async function carregar() {
   if (CFG.area === 'gestao') return prepararAcoes(await carregarGestao());
@@ -41,7 +41,7 @@ async function carregar() {
     soInsp ? vazio : sb.from('lista_relatorios').select('id,unidade_nome,responsavel_nome,autor,niat_numero'),
     soInsp ? vazio : sb.from('acoes_replicadas').select('*'),
     CFG.area === 'inv' ? vazio : SST.todasLinhas(() => sb.from('inspecoes').select('id,numero,unidade,nr,titulo,grupo,data,local,situacao,responsavel,itens')),
-    CFG.area ? vazio : sb.from('acoes_comite').select('*,gestores(nome)'),
+    CFG.area ? vazio : sb.from('acoes_comite').select('*,gestores(nome,perfil_id),comite_assuntos(comite_reunioes(id,numero,data))'),
     SST.tecnicos(true).catch(() => []),
     admin ? SST.usuariosAtivos().catch(() => []) : Promise.resolve([])
   ]);
@@ -98,9 +98,13 @@ async function carregar() {
         criadaISO: (a.criado_em || '').slice(0, 10) || ins.data, ocorrISO: ins.data, grupo: ins.grupo, norma, nc: it.texto || '', origem: `${norma} — ${it.texto || ''}` });
     });
   });
-  // 4) Ações criadas direto pelo Comitê
-  (r5.data || []).forEach(c => lista.push({ tipo: 'comite', area: 'comite', chave: c.id, rid: c.id, numero: 'Ação do Comitê', link: '', tecnico: c.criado_por, tecnico_nome: c.criado_por_nome || '—', uns: c.unidade ? [c.unidade] : [],
-    oque: c.oque, quem: (c.gestores || {}).nome || '', prazo: c.prazo, status: c.status, concluida_em: c.concluida_em, criadaISO: c.criado_em.slice(0, 10), ocorrISO: c.criado_em.slice(0, 10), origem: 'Criada pelo Comitê de Segurança' }));
+  // 4) Ações do Comitê: das reuniões e avulsas. A pauta não vem junto; a reunião só é lida por quem é do Comitê
+  (r5.data || []).forEach(c => {
+    const minha = (c.gestores || {}).perfil_id === perfil.id, r = (c.comite_assuntos || {}).comite_reunioes, dia = r ? r.data : c.criado_em.slice(0, 10);
+    if (!admin && !minha && c.criado_por !== perfil.id) return;
+    lista.push({ tipo: 'comite', area: 'comite', minha, chave: c.id, rid: c.id, numero: r ? 'Reunião ' + r.numero : 'Ação do Comitê', link: r ? 'reuniao.html?id=' + r.id : '', tecnico: c.criado_por, tecnico_nome: c.criado_por_nome || '—', uns: c.unidade ? [c.unidade] : [],
+    oque: c.oque, quem: (c.gestores || {}).nome || '', prazo: c.prazo, status: c.status, concluida_em: c.concluida_em, criadaISO: c.criado_em.slice(0, 10), ocorrISO: dia, origem: r ? `Reunião ${r.numero} do Comitê de Segurança` : 'Criada pelo Comitê de Segurança' });
+  });
   await prepararAcoes(lista);
 }
 async function prepararAcoes(lista) {
@@ -436,7 +440,7 @@ async function mudarStatus(sel) {
       const { error } = await sb.rpc('mudar_acao_gestao', { p_tipo: a.tipo, p_rid: a.rid, p_chave: a.chave, p_status: novo });
       if (error) throw error;
     } else if (a.tipo === 'comite') {
-      const { error } = await sb.from('acoes_comite').update({ status: novo }).eq('id', a.rid);
+      const { error } = a.minha ? await sb.rpc('mudar_acao_gestao', { p_tipo: 'comite', p_rid: a.rid, p_chave: a.chave, p_status: novo }) : await sb.from('acoes_comite').update({ status: novo }).eq('id', a.rid);
       if (error) throw error;
     } else if (a.tipo === 'rep') {
       const { error } = await sb.from('acoes_replicadas').update({ status: novo }).eq('id', a.rep);
@@ -615,7 +619,7 @@ async function gerarPDF() {
       cab = `Replicadas da ${a0.numero}`;
       info.push('Ações replicadas para técnicos de outras unidades.');
     } else if (a0.tipo === 'comite') {
-      cab = `Ação do Comitê  -  ${a0.uns_nome.join(', ')}`;
+      cab = `${a0.numero}  -  ${a0.uns_nome.join(', ')}`;
     } else {
       cab = `${a0.numero}  -  ${a0.uns_nome.join(', ')}`;
       info.push('Análise 5 Porquês sem NIAT ligada.');

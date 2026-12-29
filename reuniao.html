@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reunião do Comitê — iSafe</title>
+<link rel="icon" href="img/favicon.png?v=2">
+<link rel="stylesheet" href="css/app.css?v=20261229m">
+<link rel="stylesheet" href="css/modulos.css?v=20261229q">
+<style>
+  .sst-main { max-width: 1100px; }
+  .dados { display: flex; flex-wrap: wrap; gap: 10px 28px; padding: 14px 18px; margin-bottom: 18px; font-size: 13.5px; }
+  .dados div { min-width: 0; overflow-wrap: anywhere; }
+  .dados small { display: block; font-size: 11.5px; color: var(--cinza); margin-bottom: 1px; }
+  .assunto { margin-bottom: 14px; }
+  .as-cab { display: flex; gap: 12px; align-items: flex-start; padding: 14px 18px 0; }
+  .as-n { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--azul); color: #fff; font-size: 13px; font-weight: 700; }
+  .as-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .as-t h3 { margin: 2px 0 0; font-size: 15.5px; color: var(--azul); }
+  .as-t p { margin: 4px 0 0; font-size: 13px; color: #374151; white-space: pre-line; }
+  .as-t .un { font-size: 12px; color: var(--cinza); }
+  .as-b { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .as-corpo { padding: 12px 18px 16px 56px; }
+  .decisao { border-left: 3px solid var(--verde); background: #f4faf4; padding: 9px 12px; border-radius: 0 6px 6px 0; font-size: 13.5px; white-space: pre-line; overflow-wrap: anywhere; }
+  .decisao b { display: block; font-size: 11.5px; color: #1b6b1f; margin-bottom: 2px; }
+  .decisao.falta { border-color: #e0b04a; background: #fffbf0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: #7a5600; }
+  .as-ac { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 6px; }
+  .as-ac b { font-size: 13px; }
+  table.tabela.ac td { font-size: 13px; vertical-align: top; overflow-wrap: anywhere; }
+  table.tabela.ac select { font: inherit; font-size: 12.5px; padding: 5px 6px; border: 1px solid #cfd5dd; border-radius: 6px; background: #fff; }
+  .sem-ac { font-size: 13px; color: var(--cinza); margin: 0; }
+  @media (max-width: 640px) { .as-corpo { padding-left: 18px; } .as-cab { flex-wrap: wrap; } .as-b { width: 100%; } }
+</style>
+</head>
+<body class="sst-app">
+<header id="sst-appbar"></header>
+<main class="sst-main">
+  <a href="comite.html" style="font-size:13px;display:inline-flex;gap:5px;align-items:center;color:var(--azul);margin-bottom:8px"><i data-ic="arrow-left"></i>Reuniões do Comitê</a>
+  <div class="sst-titulo">
+    <div><h1 id="titulo">Reunião do Comitê</h1><p id="sub"></p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn perigo" type="button" id="b-excluir" hidden><i data-ic="trash-2"></i><span>Excluir</span></button>
+      <button class="btn" type="button" id="b-editar" hidden><i data-ic="pencil"></i><span>Editar reunião</span></button>
+      <button class="btn primario" type="button" id="b-assunto" hidden><i data-ic="plus"></i><span>Incluir assunto</span></button>
+    </div>
+  </div>
+  <div id="conteudo"><div class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div></div>
+</main>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
+<script src="js/config.js?v=20261229"></script>
+<script src="js/app.js?v=20261229q"></script>
+<script src="js/modulos.js?v=20261229p"></script>
+<script src="js/funcionarios.js?v=20261229p"></script>
+<script src="js/nomes.js?v=20261229q"></script>
+<script src="js/reunioes.js?v=20261229q"></script>
+<script>
+const { sb, esc, toast, traduzErro, ic } = SST;
+const $ = id => document.getElementById(id);
+let eu, admin, r, membros = [], unidades = [], gestores = [];
+const { NOVO, aoCadastrar } = NOMES.gestorNaJanela(() => gestores);
+const unNome = s => (unidades.find(u => u.sigla === s) || {}).nome || s;
+const unOp = () => [['', 'Todas ou não se aplica'], ...unidades.map(u => [u.sigla, u.nome])];
+const assuntoDe = el => r.assuntos.find(a => a.id === el.closest('[data-a]').dataset.a);
+const erro = e => toast(traduzErro(e), 'erro', 6000);
+
+async function reler() {
+  try { r = await REUN.abrir(SST.param('id')); } catch (e) { return erro(e); }
+  desenhar();
+}
+function desenhar() {
+  ['b-editar', 'b-assunto'].forEach(id => $(id).hidden = !r); $('b-excluir').hidden = !r || !admin;
+  if (!r) { $('conteudo').innerHTML = '<div class="sst-card vazio-p">Reunião não encontrada.</div>'; return; }
+  const dec = r.assuntos.filter(a => a.decisao.trim()).length, plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+  $('titulo').textContent = 'Reunião ' + r.numero; document.title = r.numero + ' — Comitê de Segurança — iSafe';
+  $('sub').textContent = `${plural(r.assuntos.length, 'assunto', 'assuntos')} na pauta, ${dec} com decisão, ${plural(r.acoes.length, 'ação', 'ações')}.`;
+  const d = (t, v) => v ? `<div><small>${t}</small>${esc(v)}</div>` : '';
+  $('conteudo').innerHTML = `<div class="sst-card dados">${d('Data', SST.dataBR(r.data) + (r.hora ? ', ' + r.hora.slice(0, 5) : ''))}${d('Local', r.local)}${d('Membros presentes', r.presentes.map(p => p.nome).join(', ') || 'Não informado')}${d('Outros participantes', r.convidados)}</div>`
+    + (r.assuntos.map((a, i) => `<section class="sst-card assunto" data-a="${a.id}">
+      <div class="as-cab"><span class="as-n">${i + 1}</span><div class="as-t"><h3>${esc(a.assunto)}</h3>${a.unidade ? `<span class="un">${esc(unNome(a.unidade))}</span>` : ''}${a.detalhes ? `<p>${esc(a.detalhes)}</p>` : ''}</div>
+        <div class="as-b">${r.assuntos.length > 1 ? `<button class="btn pequeno" data-op="sobe" title="Subir" ${i ? '' : 'disabled'}>${ic('chevron-up', 13)}</button><button class="btn pequeno" data-op="desce" title="Descer" ${i < r.assuntos.length - 1 ? '' : 'disabled'}>${ic('chevron-down', 13)}</button>` : ''}
+          <button class="btn pequeno" data-op="editar" title="Editar assunto">${ic('pencil', 13)}</button><button class="btn pequeno perigo" data-op="tirar" title="Tirar da pauta">${ic('trash-2', 13)}</button></div></div>
+      <div class="as-corpo">
+        ${a.decisao.trim() ? `<div class="decisao"><b>Decisão</b>${esc(a.decisao)}</div>` : '<div class="decisao falta">Sem decisão registrada. <button class="btn pequeno" data-op="decidir">Registrar decisão</button></div>'}
+        <div class="as-ac"><b>Ações deste assunto</b><button class="btn pequeno" data-op="acao">${ic('plus', 13)}<span>Incluir ação</span></button></div>
+        ${a.acoes.length ? `<div class="tabela-wrap"><table class="tabela compacta ac"><thead><tr><th style="width:44%">O que será feito</th><th>Quem</th><th>Até quando</th><th>Situação</th><th></th></tr></thead><tbody>${a.acoes.map(x => `<tr class="sem-clique" data-x="${x.id}">
+          <td>${esc(x.oque)}${x.unidade && x.unidade !== a.unidade ? `<span class="sub">${esc(unNome(x.unidade))}</span>` : ''}</td><td>${esc(x.quem)}</td>
+          <td>${SST.dataBR(x.prazo)}${x.sit === 'atrasada' ? '<br><span class="marca-st ruim">atrasada</span>' : ''}</td>
+          <td><select data-st aria-label="Situação da ação">${SST.opcoesStatus(x.status)}</select>${x.concluida_em ? `<span class="sub">em ${SST.dataBR(x.concluida_em)}</span>` : ''}</td>
+          <td><div class="linha-acoes"><button class="btn pequeno" data-op="ed-acao" title="Editar ação">${ic('pencil', 13)}</button>${admin ? `<button class="btn pequeno perigo" data-op="ex-acao" title="Excluir ação">${ic('trash-2', 13)}</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`
+          : '<p class="sem-ac">Nenhuma ação ainda.</p>'}
+      </div></section>`).join('') || '<div class="sst-card vazio-p">A pauta está vazia. Use “Incluir assunto”.</div>');
+}
+
+async function janelaAssunto(a, foco) {
+  const v = await MOD.janela({ titulo: a ? (foco ? 'Registrar decisão' : 'Editar assunto') : 'Incluir assunto na pauta', botao: a ? 'Salvar' : 'Incluir', valores: a || {},
+    campos: [
+      { k: 'assunto', rot: 'Assunto', ob: true, inteiro: true, attrs: 'maxlength="200"' },
+      { k: 'unidade', rot: 'Unidade', tipo: 'select', inteiro: true, op: unOp() },
+      { k: 'detalhes', rot: 'O que aconteceu ou o que será discutido', tipo: 'textarea', inteiro: true, attrs: 'maxlength="4000"' },
+      { k: 'decisao', rot: 'Decisão do Comitê', tipo: 'textarea', inteiro: true, attrs: 'maxlength="4000"', dica: 'Pode ficar em branco até o assunto ser discutido.' }
+    ],
+    aoAbrir: d => { if (foco) setTimeout(() => d.querySelector('#j-decisao').focus()); } });
+  if (!v) return;
+  const linha = { ...v, unidade: v.unidade || null };
+  try {
+    if (a) { if (!await SST.gravarVersao('comite_assuntos', a.id, linha, a.atualizado_em, 'id', () => {})) return; }
+    else { const { error } = await sb.from('comite_assuntos').insert({ ...linha, reuniao_id: r.id }); if (error) throw error; }
+    toast(a ? 'Assunto salvo.' : 'Assunto incluído na pauta.', 'ok');
+  } catch (e) { return erro(e); }
+  await reler();
+}
+async function janelaAcao(a, x) {
+  const v = await MOD.janela({ titulo: x ? 'Editar ação' : 'Incluir ação', botao: x ? 'Salvar' : 'Incluir ação',
+    valores: x ? { ...x, unidade: x.unidade || '' } : { unidade: a.unidade || '' },
+    campos: [
+      { k: 'oque', rot: 'O que será feito', tipo: 'textarea', ob: true, inteiro: true, attrs: 'maxlength="500"', dica: 'Quem executa lê este texto, o prazo e a unidade. O assunto e a decisão não aparecem para quem não é do Comitê.' },
+      { k: 'gestor_id', rot: 'Quem vai fazer', tipo: 'select', ob: true, op: [['', 'Escolha…'], ...gestores.filter(g => g.ativo || (x && g.id === x.gestor_id)).map(g => [g.id, g.nome + (g.cargo ? ' · ' + g.cargo : '')]), ...NOVO] },
+      { k: 'prazo', rot: 'Até quando', tipo: 'date', ob: true },
+      { k: 'unidade', rot: 'Unidade', tipo: 'select', inteiro: true, op: unOp() }
+    ], aoAbrir: aoCadastrar });
+  if (!v) return;
+  const linha = { oque: v.oque, gestor_id: v.gestor_id, prazo: v.prazo, unidade: v.unidade || null };
+  const { data, error } = x ? await sb.from('acoes_comite').update(linha).eq('id', x.id).select('id') : await sb.from('acoes_comite').insert({ ...linha, assunto_id: a.id }).select('id');
+  if (error || !data.length) return error ? erro(error) : toast('Esta ação foi excluída ou você não pode alterá-la.', 'erro', 6000);
+  toast(x ? 'Ação atualizada.' : 'Ação incluída. Ela já aparece em Ações e no Relatório geral.', 'ok');
+  await reler();
+}
+async function mover(a, passo) {
+  const l = [...r.assuntos], k = l.indexOf(a); [l[k], l[k + passo]] = [l[k + passo], l[k]];
+  const rs = await Promise.all(l.map((x, i) => [x, i + 1]).filter(([x, n]) => x.ordem !== n).map(([x, n]) => sb.from('comite_assuntos').update({ ordem: n }).eq('id', x.id)));
+  const e = rs.find(x => x.error); if (e) erro(e.error);
+  await reler();
+}
+async function excluir(tabela, id, pergunta, feito) {
+  if (!confirm(pergunta)) return false;
+  const { data, error } = await sb.from(tabela).delete().eq('id', id).select('id');
+  if (error || !data.length) { error ? erro(error) : toast('Você não pode excluir este registro.', 'erro'); return false; }
+  toast(feito, 'ok'); return true;
+}
+$('conteudo').addEventListener('click', async e => {
+  const b = e.target.closest('[data-op]'); if (!b) return;
+  const a = assuntoDe(b), op = b.dataset.op, x = b.closest('[data-x]') && a.acoes.find(y => y.id === b.closest('[data-x]').dataset.x);
+  if (op === 'sobe' || op === 'desce') { b.disabled = true; return mover(a, op === 'sobe' ? -1 : 1); }
+  if (op === 'editar') return janelaAssunto(a);
+  if (op === 'decidir') return janelaAssunto(a, true);
+  if (op === 'acao') return janelaAcao(a);
+  if (op === 'ed-acao') return janelaAcao(a, x);
+  if (op === 'ex-acao') { if (await excluir('acoes_comite', x.id, 'Excluir esta ação? Se ela só não vai mais ser feita, prefira mudar a situação para cancelada.', 'Ação excluída.')) await reler(); return; }
+  if (op === 'tirar') {
+    if (a.acoes.length) return toast('Este assunto tem ações. Para tirá-lo da pauta, as ações precisam ser excluídas antes, pelo Administrador.', 'erro', 7000);
+    if (await excluir('comite_assuntos', a.id, `Tirar “${a.assunto}” da pauta?`, 'Assunto retirado da pauta.')) await reler();
+  }
+});
+$('conteudo').addEventListener('change', async e => {
+  if (!e.target.matches('[data-st]')) return;
+  const id = e.target.closest('[data-x]').dataset.x; e.target.disabled = true;
+  const { data, error } = await sb.from('acoes_comite').update({ status: e.target.value }).eq('id', id).select('id');
+  if (error || !data.length) error ? erro(error) : toast('Você não pode alterar esta ação.', 'erro'); else toast('Situação atualizada.', 'ok');
+  await reler();
+});
+
+(async function () {
+  try { eu = await SST.exigirLogin(); } catch (e) { return; }
+  if (!eu.comite) return location.replace('index.html');
+  admin = eu.papel === 'admin';
+  await SST.barra(eu, 'comite');
+  try {
+    let g; [membros, unidades, g] = await Promise.all([REUN.membros(), SST.unidades(), sb.from('gestores').select('*').order('nome')]);
+    if (g.error) throw g.error; gestores = g.data;
+  } catch (e) { return erro(e); }
+  await reler();
+  $('b-editar').onclick = async () => { if (await REUN.janelaReuniao(r, membros)) { toast('Reunião salva.', 'ok'); await reler(); } };
+  $('b-assunto').onclick = () => janelaAssunto();
+  $('b-excluir').onclick = async () => {
+    if (r.acoes.length) return toast('Esta reunião tem ações. Exclua as ações antes de excluir a reunião.', 'erro', 6000);
+    if (await excluir('comite_reunioes', r.id, `Excluir a reunião ${r.numero} e a pauta dela? Não dá para desfazer.`, 'Reunião excluída.')) location.href = 'comite.html';
+  };
+  // outra pessoa do Comitê mexeu na mesma reunião: a tela se atualiza, menos com uma janela aberta
+  let espera; const agendar = () => { clearTimeout(espera); espera = setTimeout(() => document.querySelector('dialog[open]') ? agendar() : reler(), 800); };
+  const canal = sb.channel('reuniao'); ['comite_reunioes', 'comite_assuntos', 'acoes_comite'].forEach(t => canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, agendar)); canal.subscribe();
+})();
+</script>
+</body>
+</html>

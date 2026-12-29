@@ -17,7 +17,8 @@ Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 P
 | `relatorio-geral.html` | Relatório geral das investigações: indicadores, gráficos, lista de ações com mudança de situação e visão por investigação (planilha e PDF) |
 | `acoes-prevencao.html` | Ações da prevenção: quem cobrar, gráficos e lista das ações das inspeções de NR e de combate a incêndio |
 | `relatorio-prevencao.html` | Relatório geral da prevenção: indicadores, gráficos, lista de ações e visão por inspeção (planilha e PDF) |
-| `comite.html` | Comitê de Segurança: preencher checklists do Comitê, checklists feitos, membros e, para o Administrador, montar checklists |
+| `comite.html` | Comitê de Segurança: reuniões e membros |
+| `reuniao.html` | Uma reunião do Comitê: pauta, decisão de cada assunto e as ações que saíram dele |
 | `acoes-gestao.html` | Ações dos gestores, com a origem de cada uma (investigação, prevenção ou Comitê) |
 | `relatorio-gestao.html` | Relatório geral da gestão: indicadores, gráficos, lista e visão por gestor (planilha e PDF) |
 | `acoes-painel.html` | Painel de Ações: quem está devendo, o quê e em que etapa, em blocos de 5 Porquês, NIAT, Inspeções e Gestão. Sem lista: cada gráfico abre o documento ou o relatório geral filtrado (`js/painel-visual.js`) |
@@ -39,8 +40,9 @@ Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 P
   - Administrador: vê e edita todos os relatórios, exclui relatórios, gerencia usuários.
   - Padrão: vê e edita só os relatórios dos quais é responsável (os que criou e os que o Administrador designou para ele).
   - Gestor: vê só a Gestão de Segurança, com as ações atribuídas a ele. Não abre investigações, EPI nem inspeções da Prevenção.
-  - Comitê de Segurança: marcação à parte, em Usuários, que vale para qualquer papel. Libera os checklists do Comitê e a criação de ações, e inclui a pessoa na lista de gestores.
+  - Comitê de Segurança: marcação à parte, em Usuários, que vale para qualquer papel. Libera as reuniões do Comitê e a criação de ações, e inclui a pessoa na lista de gestores.
 - **Ações dos gestores:** a ação continua no documento de origem. `acoes_gestor` só liga uma ação de NIAT ou 5 Porquês a um gestor; `acoes_comite` guarda as criadas pelo Comitê. A função `acoes_gestao()` junta tudo e entrega a cada gestor só as dele.
+- **Reuniões do Comitê:** `comite_reunioes` e `comite_assuntos` guardam a pauta e a decisão; as ações ficam em `acoes_comite`, ligadas ao assunto. O banco só mostra a pauta e a decisão ao Administrador e aos membros do Comitê. Quem executa uma ação sem ser membro vê só a ação, e nenhuma lista, painel, planilha ou PDF de ações leva o assunto. O Comitê não tem mais checklist próprio: inspeções ficam em Prevenção.
 - **Edição ao mesmo tempo:** se um relatório ou inspeção mudou depois que você o abriu, o sistema avisa antes de salvar e deixa escolher entre voltar, abrir a versão atual ou salvar por cima.
 - **Cópia de segurança:** o plano gratuito do Supabase não faz cópia automática. Em Configurações, o Administrador baixa um .zip com dados e fotos.
 - **Higiene Ocupacional:** reúne o eSocial S-2240. Os colaboradores, as funções e os CAs continuam cadastrados em Prevenção > EPI.
