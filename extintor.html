@@ -6,7 +6,7 @@
 <title>Extintor — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229f">
-<link rel="stylesheet" href="css/modulos.css?v=20261229f">
+<link rel="stylesheet" href="css/modulos.css?v=20261229g">
 <style>
   .sst-main { max-width: 620px; }
   .status { border-radius: 14px; padding: 22px 20px; color: #fff; text-align: center; margin-bottom: 14px; }
@@ -19,8 +19,8 @@
   .info div:last-child { border-bottom: 0; }
   .info span { color: var(--cinza); }
   .info b { text-align: right; }
-  .acoes-ext { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
-  .acoes-ext .btn { justify-content: center; padding: 12px; }
+  .acoes-ext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+  .acoes-ext .btn { justify-content: center; padding: 12px 6px; }
   .topo-pub { display: flex; align-items: center; gap: 10px; padding: 14px 0; }
   .topo-pub img { height: 34px; }
   .hist div { display: flex; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #f0f2f5; font-size: 13px; }
@@ -35,9 +35,9 @@
   <div id="conteudo"><div class="carregando" style="min-height:240px"><div><div class="giro"></div>Consultando…</div></div></div>
 </main>
 <script src="js/vendor/supabase.js"></script>
-<script src="js/icones.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229f"></script>
+<script src="js/app.js?v=20261229g"></script>
 <script src="js/modulos.js?v=20261229"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
@@ -74,7 +74,8 @@ function desenhar() {
       <button class="btn verde" type="button" id="b-insp">${SST.ic('circle-check')}<span>Inspeção OK</span></button>
       <button class="btn primario" type="button" id="b-rec">${SST.ic('refresh-cw')}<span>Registrar recarga</span></button>
       <button class="btn" type="button" id="b-hidro">${SST.ic('gauge')}<span>Teste hidrostático</span></button>
-      <a class="btn" href="extintores.html?editar=${e.id}">${SST.ic('pencil')}<span>Editar dados</span></a>
+      <a class="btn" href="extintores.html?inspecionar=${e.id}">${SST.ic('clipboard-check')}<span>Checklist completo</span></a>
+      <a class="btn" style="grid-column:1/-1" href="extintores.html?editar=${e.id}">${SST.ic('pencil')}<span>Editar dados</span></a>
       <button class="btn ${e.ativo ? 'perigo' : ''}" type="button" id="b-baixa" style="grid-column:1/-1">${e.ativo ? SST.ic('ban') + '<span>Dar baixa (fora de uso)</span>' : SST.ic('rotate-ccw') + '<span>Reativar</span>'}</button>
     </div>
     <div class="secao-t">Histórico</div>

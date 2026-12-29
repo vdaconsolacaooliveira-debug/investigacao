@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Extintores — iSafe</title>
+<title>Combate a incêndio — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
 <link rel="stylesheet" href="css/app.css?v=20261229f">
-<link rel="stylesheet" href="css/modulos.css?v=20261229f">
+<link rel="stylesheet" href="css/modulos.css?v=20261229g">
 <style>
   .sst-main { max-width: 1280px; }
   #etiquetas { display: none; }
@@ -29,14 +29,39 @@
 <header id="sst-appbar"></header>
 <main class="sst-main">
   <div class="sst-titulo">
-    <div><h1>Extintores</h1><p>Validade da recarga e do teste hidrostático. Cada extintor tem uma etiqueta com QR code: ao apontar o celular, aparece se está válido.</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn" type="button" id="b-ler"><i data-ic="scan-qr-code"></i><span>Ler QR code</span></button>
-      <button class="btn primario" type="button" id="b-novo"><i data-ic="plus"></i><span>Novo extintor</span></button>
-    </div>
+    <div><h1>Instrumentos de combate a incêndio</h1><p>Inspeção de extintores, hidrantes, alarme, iluminação, sinalização, chuveiro de emergência e outros, com o controle de recarga e as etiquetas dos extintores.</p></div>
+  </div>
+  <div class="abas" id="abas">
+    <button data-aba="instrumentos"><i data-ic="flame"></i>Inspecionar</button>
+    <button data-aba="inspecoes"><i data-ic="clipboard-list"></i>Inspeções feitas</button>
+    <button data-aba="extintores"><i data-ic="fire-extinguisher"></i>Extintores cadastrados <span class="cont" id="cont-venc" hidden></span></button>
   </div>
   <div id="carregando" class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div>
-  <div id="corpo" hidden>
+  <section class="aba" id="aba-instrumentos" hidden>
+    <div class="cartoes-insp" id="cartoes"></div>
+  </section>
+
+  <section class="aba" id="aba-inspecoes" hidden>
+    <div class="kpis-m" id="i-kpis"></div>
+    <div class="barra-acoes">
+      <input type="search" id="i-busca" placeholder="Buscar número, instrumento, local">
+      <select id="i-unidade"><option value="">Todas as unidades</option></select>
+      <select id="i-tipo"><option value="">Todos os instrumentos</option></select>
+      <select id="i-sit"><option value="">Todas</option><option value="aberta">Em andamento</option><option value="finalizada">Finalizadas</option></select>
+      <span class="esp"></span>
+      <a class="btn" href="inspecoes.html#plano"><i data-ic="list-checks"></i><span>Plano de ação</span></a>
+    </div>
+    <div class="sst-card"><div class="tabela-wrap" id="i-tabela"></div></div>
+  </section>
+
+  <section class="aba" id="aba-extintores" hidden>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <p style="margin:0;font-size:13px;color:var(--cinza)">Validade da recarga e do teste hidrostático. A etiqueta com QR code mostra no celular se o extintor está válido.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" type="button" id="b-ler"><i data-ic="scan-qr-code"></i><span>Ler QR code</span></button>
+        <button class="btn primario" type="button" id="b-novo"><i data-ic="plus"></i><span>Novo extintor</span></button>
+      </div>
+    </div>
     <div class="kpis-m" id="kpis"></div>
     <div class="barra-acoes">
       <input type="search" id="busca" placeholder="Buscar código, local ou tipo">
@@ -49,25 +74,29 @@
     </div>
     <div class="sst-card"><div class="tabela-wrap" id="tabela"></div></div>
     <p style="font-size:12px;color:var(--cinza)">Marque os extintores para imprimir as etiquetas (3 por linha numa folha A4; serve papel adesivo). Sem nenhum marcado, imprime todos os da lista filtrada.</p>
-  </div>
+  </section>
   <div id="etiquetas"></div>
 </main>
 <script src="js/vendor/supabase.js"></script>
 <script src="js/vendor/qrcode.js"></script>
-<script src="js/icones.js"></script>
+<script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229f"></script>
+<script src="js/app.js?v=20261229g"></script>
 <script src="js/modulos.js?v=20261229"></script>
+<script src="js/checklist.js?v=20261229e"></script>
+<script src="js/inspecoes.js?v=20261229g"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
 const TIPOS = ['Água (AP)', 'Pó químico BC', 'Pó químico ABC', 'CO2', 'Espuma mecânica', 'Classe K', 'Carreta pó químico', 'Carreta água'];
-let eu, admin, exts = [], unidades = [];
+let eu, admin, exts = [], unidades = [], insps = [], modelos = [], itensModelo = [];
+const ICONES = { 'INC-EXT': 'fire-extinguisher', 'INC-HID': 'droplets', 'INC-BOM': 'gauge', 'INC-ALA': 'bell', 'INC-ILU': 'lightbulb', 'INC-SIN': 'signpost', 'INC-SPK': 'waves', 'INC-CHU': 'shower-head', 'INC-BRI': 'users' };
 
 async function carregar() {
-  const [a, b] = await Promise.all([sb.from('extintores').select('*').order('codigo'), sb.from('unidades').select('*').eq('ativa', true).order('ordem')]);
-  if (a.error || b.error) throw (a.error || b.error);
-  exts = a.data; unidades = b.data;
+  const [a, d] = await Promise.all([sb.from('extintores').select('*').order('codigo'), INSP.carregar()]);
+  if (a.error) throw a.error;
+  exts = a.data; unidades = d.unidades; itensModelo = d.itens;
+  insps = d.insps.filter(i => i.grupo === 'incendio'); modelos = d.modelos.filter(m => m.grupo === 'incendio');
 }
 const unNome = s => (unidades.find(u => u.sigla === s) || {}).nome || s;
 const fimMes = iso => { if (!iso) return null; const d = new Date(iso.slice(0, 7) + '-01T12:00:00'); d.setMonth(d.getMonth() + 1); d.setDate(0); return d.toISOString().slice(0, 10); };
@@ -84,6 +113,24 @@ function situacao(e) {
 const urlQR = e => new URL('extintor.html?id=' + e.id, location.href).href;
 function qrSvg(texto) { const q = qrcode(0, 'M'); q.addData(texto); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
 
+// ── Inspeções dos instrumentos ───────────────────────────────────
+function desenharInstrumentos() {
+  $('cartoes').innerHTML = modelos.map(m => {
+    const n = itensModelo.filter(i => i.modelo_id === m.id).length;
+    const at = exts.filter(e => e.ativo), ruins = at.filter(e => situacao(e).cls === 'ruim').length;
+    const extra = m.codigo === 'INC-EXT' ? `<div class="cart-pe"><span>${at.length} cadastrado(s)${ruins ? ` · <span class="marca-st ruim">${ruins} vencido(s)</span>` : ''}</span><a href="#extintores">Recarga e etiquetas</a></div>` : '';
+    return INSP.cartao({ chave: m.id, icone: ICONES[m.codigo] || 'flame', titulo: m.titulo, detalhe: `${n} itens`, insps: insps.filter(i => i.modelo_id === m.id), extra });
+  }).join('') || `<div class="sst-card vazio-p" style="grid-column:1/-1">Nenhum checklist de combate a incêndio ativo. ${admin ? '<a href="configuracoes.html#checklists">Incluir da biblioteca</a>' : 'Peça ao Administrador para incluir em Configurações.'}</div>`;
+  $('cartoes').querySelectorAll('[data-inspecionar]').forEach(b => b.onclick = () => inspecionar(modelos.find(m => m.id === b.dataset.inspecionar)));
+}
+const inspecionar = (m, valores) => INSP.nova({ titulo: 'Nova inspeção — ' + m.titulo, modelos: [m], itens: itensModelo, unidades, valores });
+function desenharInspecoes() {
+  const termos = MOD.norm($('i-busca').value).split(/\s+/).filter(Boolean), un = $('i-unidade').value, tp = $('i-tipo').value, sit = $('i-sit').value;
+  $('i-kpis').innerHTML = INSP.kpis(insps);
+  INSP.tabela($('i-tabela'), insps.filter(i => (!un || i.unidade === un) && (!tp || i.titulo === tp) && (!sit || i.situacao === sit) && INSP.buscar(i, termos)), unNome,
+    insps.length ? 'Nenhuma inspeção neste filtro.' : 'Nenhuma inspeção ainda. Comece em "Inspecionar".');
+}
+
 function filtrados() {
   const termos = MOD.norm($('busca').value).split(/\s+/).filter(Boolean), un = $('f-unidade').value, sit = $('f-sit').value;
   return exts.filter(e => (sit === 'baixados' ? !e.ativo : e.ativo) && (!un || e.unidade === un) && (!sit || sit === 'baixados' || situacao(e).k === sit)
@@ -98,6 +145,8 @@ function desenhar() {
     k(n('vencer'), 'Vencem em 30 dias', 'programar a recarga', n('vencer') ? 'aviso-kpi' : '') +
     k(n('vencido') + n('hidro'), 'Vencidos', `${n('vencido')} recarga · ${n('hidro')} teste hidrostático`, n('vencido') + n('hidro') ? 'alerta-kpi' : '') +
     k(n('sem'), 'Sem data', 'cadastrar a última recarga', n('sem') ? 'aviso-kpi' : '');
+  const venc = n('vencido') + n('hidro'); $('cont-venc').hidden = !venc; $('cont-venc').textContent = venc;
+  desenharInstrumentos();
   const l = filtrados();
   $('tabela').innerHTML = l.length ? `<table class="tabela"><thead><tr><th style="width:30px"><input type="checkbox" id="todos"></th><th>Código</th><th>Unidade / local</th><th>Tipo</th><th>Recarga</th><th>Validade</th><th>Teste hidrostático</th><th>Situação</th><th></th></tr></thead><tbody>
     ${l.map(e => { const st = situacao(e); return `<tr data-e="${e.id}"><td><input type="checkbox" data-sel="${e.id}"></td>
@@ -234,15 +283,27 @@ async function lerQR() {
   admin = eu.papel === 'admin';
   await SST.barra(eu, 'extintores');
   try { await carregar(); } catch (e) { $('carregando').innerHTML = `<div class="vazio">${esc(traduzErro(e))}</div>`; return; }
-  $('carregando').remove(); $('corpo').hidden = false;
+  $('carregando').remove();
   $('f-unidade').insertAdjacentHTML('beforeend', unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join(''));
+  $('i-unidade').insertAdjacentHTML('beforeend', unidades.map(u => `<option value="${u.sigla}">${esc(u.nome)}</option>`).join(''));
+  $('i-tipo').insertAdjacentHTML('beforeend', [...new Set([...modelos.map(m => m.titulo), ...insps.map(i => i.titulo)])].map(t => `<option>${esc(t)}</option>`).join(''));
+  ['i-busca', 'i-unidade', 'i-tipo', 'i-sit'].forEach(id => $(id).addEventListener(id === 'i-busca' ? 'input' : 'change', desenharInspecoes));
+  // links antigos para o cadastro de extintores continuam abrindo o cadastro
+  if (SST.param('unidade') || SST.param('editar')) location.hash = 'extintores';
   if (SST.param('unidade')) $('f-unidade').value = SST.param('unidade');
   ['busca', 'f-unidade', 'f-sit'].forEach(id => $(id).addEventListener(id === 'busca' ? 'input' : 'change', desenhar));
   $('b-novo').onclick = () => editar(); $('b-lote').onclick = lote; $('b-etq').onclick = () => imprimirEtiquetas(); $('b-ler').onclick = lerQR;
   $('b-csv').onclick = () => MOD.csv(`extintores-${SST.hojeISO()}.csv`, ['Código', 'Unidade', 'Local', 'Tipo', 'Capacidade', 'Recarga', 'Validade', 'Teste hidrostático', 'Situação'],
     filtrados().map(e => [e.codigo, unNome(e.unidade), e.local, e.tipo, e.capacidade, MOD.mesAno(e.recarga), MOD.mesAno(e.validade), e.teste_hidro ? e.teste_hidro.slice(0, 4) : '', situacao(e).txt]));
   window.editarExtintor = editar;
-  desenhar();
+  desenhar(); desenharInspecoes();
+  MOD.abas($('abas'));
+  const insp = exts.find(x => x.id === SST.param('inspecionar'));
+  if (insp) {
+    const m = modelos.find(x => x.codigo === 'INC-EXT');
+    if (m) inspecionar(m, { unidade: insp.unidade, local: [insp.codigo, insp.local].filter(Boolean).join(' — ') });
+    else toast('O checklist de extintor ainda não está ativo em Configurações.', 'erro', 6000);
+  }
   const ed = SST.param('editar'); if (ed) { const e = exts.find(x => x.id === ed); if (e) editar(e); }
 })();
 </script>
