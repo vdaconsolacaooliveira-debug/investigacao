@@ -29,7 +29,6 @@
   table.tabela.ac td { font-size: 13px; vertical-align: top; overflow-wrap: anywhere; }
   table.tabela.ac select { font: inherit; font-size: 12.5px; padding: 5px 6px; border: 1px solid #cfd5dd; border-radius: 6px; background: #fff; }
   .sem-ac { font-size: 13px; color: var(--cinza); margin: 0; }
-  @media (max-width: 860px) { #conteudo { padding: 0; } }
   @media (max-width: 640px) { .as-corpo { padding-left: 18px; } .as-cab { flex-wrap: wrap; } .as-b { width: 100%; } }
 </style>
 </head>
@@ -45,7 +44,7 @@
       <button class="btn primario" type="button" id="b-assunto" hidden><i data-ic="plus"></i><span>Incluir assunto</span></button>
     </div>
   </div>
-  <div id="conteudo"><div class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div></div>
+  <div id="corpo"><div class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div></div>
 </main>
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
@@ -71,12 +70,12 @@ async function reler() {
 }
 function desenhar() {
   ['b-editar', 'b-assunto'].forEach(id => $(id).hidden = !r); $('b-excluir').hidden = !r || !admin;
-  if (!r) { $('conteudo').innerHTML = '<div class="sst-card vazio-p">Reunião não encontrada.</div>'; return; }
+  if (!r) { $('corpo').innerHTML = '<div class="sst-card vazio-p">Reunião não encontrada.</div>'; return; }
   const dec = r.assuntos.filter(a => a.decisao.trim()).length, plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
   $('titulo').textContent = 'Reunião ' + r.numero; document.title = r.numero + ' — Comitê de Segurança — iSafe';
   $('sub').textContent = `${plural(r.assuntos.length, 'assunto', 'assuntos')} na pauta, ${dec} com decisão, ${plural(r.acoes.length, 'ação', 'ações')}.`;
   const d = (t, v) => v ? `<div><small>${t}</small>${esc(v)}</div>` : '';
-  $('conteudo').innerHTML = `<div class="sst-card dados">${d('Data', SST.dataBR(r.data) + (r.hora ? ', ' + r.hora.slice(0, 5) : ''))}${d('Local', r.local)}${d('Membros presentes', r.presentes.map(p => p.nome).join(', ') || 'Não informado')}${d('Outros participantes', r.convidados)}</div>`
+  $('corpo').innerHTML = `<div class="sst-card dados">${d('Data', SST.dataBR(r.data) + (r.hora ? ', ' + r.hora.slice(0, 5) : ''))}${d('Local', r.local)}${d('Membros presentes', r.presentes.map(p => p.nome).join(', ') || 'Não informado')}${d('Outros participantes', r.convidados)}</div>`
     + (r.assuntos.map((a, i) => `<section class="sst-card assunto" data-a="${a.id}">
       <div class="as-cab"><span class="as-n">${i + 1}</span><div class="as-t"><h3>${esc(a.assunto)}</h3>${a.unidade ? `<span class="un">${esc(unNome(a.unidade))}</span>` : ''}${a.detalhes ? `<p>${esc(a.detalhes)}</p>` : ''}</div>
         <div class="as-b">${r.assuntos.length > 1 ? `<button class="btn pequeno" data-op="sobe" title="Subir" ${i ? '' : 'disabled'}>${ic('chevron-up', 13)}</button><button class="btn pequeno" data-op="desce" title="Descer" ${i < r.assuntos.length - 1 ? '' : 'disabled'}>${ic('chevron-down', 13)}</button>` : ''}
@@ -140,7 +139,7 @@ async function excluir(tabela, id, pergunta, feito) {
   if (error || !data.length) { error ? erro(error) : toast('Você não pode excluir este registro.', 'erro'); return false; }
   toast(feito, 'ok'); return true;
 }
-$('conteudo').addEventListener('click', async e => {
+$('corpo').addEventListener('click', async e => {
   const b = e.target.closest('[data-op]'); if (!b) return;
   const a = assuntoDe(b), op = b.dataset.op, x = b.closest('[data-x]') && a.acoes.find(y => y.id === b.closest('[data-x]').dataset.x);
   if (op === 'sobe' || op === 'desce') { b.disabled = true; return mover(a, op === 'sobe' ? -1 : 1); }
@@ -154,7 +153,7 @@ $('conteudo').addEventListener('click', async e => {
     if (await excluir('comite_assuntos', a.id, `Tirar “${a.assunto}” da pauta?`, 'Assunto retirado da pauta.')) await reler();
   }
 });
-$('conteudo').addEventListener('change', async e => {
+$('corpo').addEventListener('change', async e => {
   if (!e.target.matches('[data-st]')) return;
   const id = e.target.closest('[data-x]').dataset.x; e.target.disabled = true;
   const { data, error } = await sb.from('acoes_comite').update({ status: e.target.value }).eq('id', id).select('id');
