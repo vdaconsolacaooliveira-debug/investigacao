@@ -113,7 +113,7 @@ function addRow(acao = {}, c5 = null) {
   if (acao.criado_por_nome) { tr.dataset.criadoPor = acao.criado_por_nome; tr.dataset.criadoEm = acao.criado_em || ''; }
   tr.innerHTML = `
     <td><div class="cell-val" contenteditable="true" data-a="oque"></div>${c5 ? `<div class="origem-5pq">Do 5 Porquês <a href="cincoporques.html?id=${c5.id}">${esc(c5.numero)}</a></div>` : ''}</td>
-    <td><div class="cell-val" contenteditable="true" data-a="quem"></div></td>
+    <td><div class="cell-val" data-a="quem"></div></td>
     <td><input class="cell-in" data-a="quando" placeholder="DD/MM/AAAA" maxlength="13"></td>
     <td><select class="cell-status" data-a="status">${SST.opcoesStatus(acao.status)}</select><span class="concl"></span></td>
     <td><div style="display:flex;gap:12px;padding:6px 8px;align-items:center;font-size:12px">
@@ -122,7 +122,7 @@ function addRow(acao = {}, c5 = null) {
     </div><div class="rep-tecs" hidden></div></td>
     <td class="col-x">${c5 ? '' : `<button type="button" class="btn-x" title="Remover linha" aria-label="Remover linha">${SST.ic('trash-2', 14)}</button>`}</td>`;
   tr.querySelector('[data-a=oque]').textContent = acao.oque || '';
-  tr.querySelector('[data-a=quem]').textContent = acao.quem || '';
+  NOMES.campo(tr.querySelector('[data-a=quem]'), acao.quem);
   const q = tr.querySelector('[data-a=quando]');
   q.value = acao.quando || '';
   q.addEventListener('input', function () {
@@ -162,7 +162,7 @@ function lerLinhas(seletor) {
     const a = {
       id: tr.dataset.id,
       oque: tr.querySelector('[data-a=oque]').innerText.trim(),
-      quem: tr.querySelector('[data-a=quem]').innerText.trim(),
+      quem: NOMES.ler(tr.querySelector('[data-a=quem]')),
       quando: tr.querySelector('[data-a=quando]').value.trim(),
       status: tr.querySelector('[data-a=status]').value,
       replicar: (tr.querySelector('input[type=radio]:checked') || {}).value || ''
@@ -481,6 +481,7 @@ async function carregar(id) {
     if (sel) SST.garantirOpcao(sel, campos[k]);
   });
   SST.escreverCampos(document.getElementById('form'), campos);
+  ['tecnico', 'gerente'].forEach(k => NOMES.por(document.querySelector(`#form [data-f=${k}]`), campos[k]));
   setSeverity(campos.classificacao || data.classificacao || 'grave');
   escreverIshikawa(d.ishikawa);
   document.getElementById('action-tbody').innerHTML = '';
@@ -672,6 +673,8 @@ async function trocarUnidade() {
 
   const id = SST.param('id');
   try {
+    await NOMES.carregar(perfil.papel === 'admin');
+    ['tecnico', 'gerente'].forEach(k => NOMES.preparar(form.querySelector(`[data-f=${k}]`), k));
     if (id) {
       const ok = await carregar(id);
       if (!ok) {

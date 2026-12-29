@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Análise dos 5 Porquês — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
-<link rel="stylesheet" href="css/app.css?v=20261229i">
+<link rel="stylesheet" href="css/app.css?v=20261229m">
 <link rel="stylesheet" href="css/modulos.css?v=20261229i">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -222,6 +222,7 @@ body { font-family: Arial, sans-serif; background: #e8e8e8; color: #1a1a1a; padd
 .footer-field { display: flex; flex-direction: column; gap: 5px; flex: 1; }
 .footer-field label { font-size: 9px; text-transform: uppercase; color: rgba(255,255,255,0.55); letter-spacing: 0.5px; }
 .footer-field .fval { color: #fff; font-weight: bold; background: rgba(255,255,255,0.08); border: none; border-bottom: 1.5px solid rgba(255,255,255,0.35); outline: none; font-family: Arial, sans-serif; font-size: 13px; padding: 4px 6px; border-radius: 2px 2px 0 0; min-width: 160px; }
+select.fval option { color: #222; background: #fff; }
 .footer-field .fval:focus { background: rgba(255,255,255,0.15); border-bottom-color: #C9A227; }
 .footer-field .fval::placeholder { color: rgba(255,255,255,0.3); font-weight: normal; font-style: italic; }
 
@@ -372,8 +373,8 @@ body { padding: 0; }
 
   <!-- RODAPÉ -->
   <div class="footer">
-    <div class="footer-field"><label>Técnico de Segurança</label><input class="fval" type="text" data-f="tecnico" placeholder="Nome"></div>
-    <div class="footer-field"><label>Gerente Local</label><input class="fval" type="text" data-f="gerente" placeholder="Nome"></div>
+    <div class="footer-field"><label>Técnico de Segurança</label><select class="fval" data-f="tecnico" aria-label="Técnico de Segurança"></select></div>
+    <div class="footer-field"><label>Gerente Local</label><select class="fval" data-f="gerente" aria-label="Gerente Local"></select></div>
     <div class="footer-field"><label>Data de emissão</label><input class="fval" id="data-emissao-footer" data-f="data_emissao_rodape" type="text" placeholder="DD/MM/AAAA" maxlength="10" inputmode="numeric"></div>
   </div>
 
@@ -383,9 +384,10 @@ body { padding: 0; }
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229k"></script>
+<script src="js/app.js?v=20261229m"></script>
 <script src="js/modulos.js?v=20261229i"></script>
 <script src="js/acoes.js?v=20261229k"></script>
-<script src="js/form-5pq.js?v=20261229k"></script>
+<script src="js/nomes.js?v=20261229m"></script>
+<script src="js/form-5pq.js?v=20261229m"></script>
 </body>
 </html>

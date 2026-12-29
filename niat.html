@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>NIAT — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
-<link rel="stylesheet" href="css/app.css?v=20261229i">
+<link rel="stylesheet" href="css/app.css?v=20261229m">
 <link rel="stylesheet" href="css/modulos.css?v=20261229i">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -273,6 +273,7 @@
   .footer-field { display: flex; flex-direction: column; gap: 3px; }
   .footer-field label { font-size: 10px; text-transform: uppercase; color: rgba(255,255,255,0.55); }
   .footer-field .val { color: #fff; font-weight: bold; background: transparent; border: none; outline: none; font-family: Arial, sans-serif; font-size: 12px; }
+  select.val option { color: #222; background: #fff; }
   .footer-field .val:focus { border-bottom: 1px solid rgba(255,255,255,0.5); }
 
   /* ── PRINT ── */
@@ -594,8 +595,8 @@
 
   <!-- FOOTER -->
   <div class="footer">
-    <div class="footer-field"><label>Técnico de Segurança</label><div class="val" contenteditable="true" data-f="tecnico"></div></div>
-    <div class="footer-field"><label>Gerente Local</label><div class="val" contenteditable="true" data-f="gerente"></div></div>
+    <div class="footer-field"><label>Técnico de Segurança</label><select class="val" data-f="tecnico" aria-label="Técnico de Segurança"></select></div>
+    <div class="footer-field"><label>Gerente Local</label><select class="val" data-f="gerente" aria-label="Gerente Local"></select></div>
     <div class="footer-field"><label>Data de emissão</label><div class="val" contenteditable="true" data-f="data_emissao_rodape"></div></div>
   </div>
 
@@ -605,9 +606,10 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229k"></script>
+<script src="js/app.js?v=20261229m"></script>
 <script src="js/modulos.js?v=20261229i"></script>
 <script src="js/acoes.js?v=20261229k"></script>
-<script src="js/form-niat.js?v=20261229k"></script>
+<script src="js/nomes.js?v=20261229m"></script>
+<script src="js/form-niat.js?v=20261229m"></script>
 </body>
 </html>

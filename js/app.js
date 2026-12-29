@@ -334,10 +334,12 @@
     tipo_lesao:   'Tipo de lesão',
     tipo_contato: 'Tipo de contato'
   };
+  // Listas de nomes: também em opcoes_lista; os campos usam js/nomes.js
+  const LISTAS_NOMES = { responsavel: 'Responsáveis pelas ações', gerente: 'Gerentes locais' };
   async function opcoesListas() {
     const { data, error } = await sb.from('opcoes_lista').select('*').eq('ativo', true).order('ordem');
     if (error) throw error;
-    const m = Object.fromEntries(Object.keys(LISTAS).map(k => [k, []]));
+    const m = Object.fromEntries(Object.keys({ ...LISTAS, ...LISTAS_NOMES }).map(k => [k, []]));
     data.forEach(o => (m[o.lista] = m[o.lista] || []).push(o));
     return m;
   }
@@ -551,6 +553,6 @@
   window.SST = {
     gravarVersao, todasLinhas, sb, CLASSIF, TIPOS, esc, hojeBR, dataISO, dataBR, dataHoraBR, iniciais, primeiroNome, param, naURL, filtrosNaURL,
     traduzErro, toast, ic: (n, t) => window.ic(n, t), sessao, perfilAtual, exigirLogin, escolherEmpresa, gerenciarUsuarios, sair, barra, unidades, preencherUnidades,
-    siglaDe, tecnicos, seqDe, campoNumero, LISTAS, opcoesListas, garantirOpcao, ETAPAS, opcoesEtapa, etiquetaEtapa, diasDesde, ICONES_GRUPO, iconeGrupo, STATUS_ACAO, hojeISO, situacaoAcao, novoId, opcoesStatus, ajustarConclusao, catalogoIshikawa, usuariosAtivos, seletorResponsavel, comprimirImagem, urlsFotos, lerCampos, escreverCampos, alteracoes
+    siglaDe, tecnicos, seqDe, campoNumero, LISTAS, LISTAS_NOMES, opcoesListas, garantirOpcao, ETAPAS, opcoesEtapa, etiquetaEtapa, diasDesde, ICONES_GRUPO, iconeGrupo, STATUS_ACAO, hojeISO, situacaoAcao, novoId, opcoesStatus, ajustarConclusao, catalogoIshikawa, usuariosAtivos, seletorResponsavel, comprimirImagem, urlsFotos, lerCampos, escreverCampos, alteracoes
   };
 })();

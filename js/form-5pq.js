@@ -107,7 +107,7 @@ function adicionarLinha(cadeiaId, cadeiaNum, primeira, valores) {
     c.dataset.rot = { acao: 'Ação recomendada', resp: 'Responsável', prazo: 'Prazo' }[k];
     c.contentEditable = 'true';
     c.dataset.c = k;
-    c.textContent = v[k] || '';
+    if (k === 'resp') NOMES.campo(c, v[k]); else c.textContent = v[k] || '';
     linha.appendChild(c);
   });
   // Situação: é a mesma ação que aparece na NIAT; mudar em um lugar muda no outro
@@ -188,7 +188,7 @@ function lerCadeias() {
     [...b.querySelectorAll('.grade-linha')].map(l => {
       const t = el => el ? el.innerText.replace(/\n$/, '').trim() : '';
       const o = { id: l.dataset.id, pq: [...l.querySelectorAll('[data-c=pq]')].map(t), acao: t(l.querySelector('[data-c=acao]')),
-        resp: t(l.querySelector('[data-c=resp]')), prazo: t(l.querySelector('[data-c=prazo]')),
+        resp: NOMES.ler(l.querySelector('[data-c=resp]')), prazo: t(l.querySelector('[data-c=prazo]')),
         status: l.querySelector('.w-status select').value };
       if (!ACOES.temAcao(o)) delete o.status;
       if (l.dataset.replicar) { o.replicar = l.dataset.replicar; o.replicar_para = JSON.parse(l.dataset.replicarPara || '[]'); }
@@ -416,7 +416,8 @@ async function carregar(id) {
   carregandoForm = true;
   SST.escreverCampos(document.getElementById('form'), { ...(d.campos || {}), unidade: data.unidade });
   setSeverity(data.classificacao || (d.campos && d.campos.classificacao) || 'grave');
-  desenharCadeias(d.cadeias);
+  ['tecnico', 'gerente'].forEach(k => NOMES.por(document.querySelector(`#form [data-f=${k}]`), (d.campos || {})[k]));
+  desenharCadeias(ACOES.separar(d.cadeias));
   idsLidos = new Set(ACOES.separar(d.cadeias).flat().map(l => l.id).concat(lerCadeias().flat().map(l => l.id)));
   document.getElementById('situacao').innerHTML = SST.opcoesEtapa(data.tipo, data.situacao);
   document.getElementById('situacao-obs').value = data.situacao_obs || '';
@@ -482,6 +483,8 @@ function mostrarMotivo() {
   });
 
   try {
+    await NOMES.carregar(perfil.papel === 'admin');
+    ['tecnico', 'gerente'].forEach(k => NOMES.preparar(form.querySelector(`[data-f=${k}]`), k));
     const id = SST.param('id');
     if (id) {
       if (!(await carregar(id))) {

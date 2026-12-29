@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Configurações — iSafe</title>
 <link rel="icon" href="img/favicon.png?v=2">
-<link rel="stylesheet" href="css/app.css?v=20261229i">
+<link rel="stylesheet" href="css/app.css?v=20261229m">
 <link rel="stylesheet" href="css/modulos.css?v=20261229i">
 <style>
   .grupos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -60,7 +60,7 @@
 
   <div class="alerta info">
     As alterações valem na hora para os relatórios novos e para os que forem abertos depois.
-    Relatórios já salvos mantêm o que foi escolhido: se uma opção for removida ou renomeada, ela continua aparecendo naquele relatório.
+    Nas listas de opções e no Ishikawa, relatórios já salvos mantêm o que foi escolhido: se uma opção for removida ou renomeada, ela continua aparecendo naquele relatório.
     Para editar, clique no texto, altere e aperte <b>Enter</b> (ou clique fora). Toda alteração fica no Histórico.
   </div>
 
@@ -69,6 +69,13 @@
     <p>Opções dos campos da seção 1 — Identificação da Ocorrência.</p>
   </div>
   <div class="grupos" id="listas"><div class="carregando" style="min-height:120px"><div><div class="giro"></div>Carregando…</div></div></div>
+
+  <div class="secao-cfg" id="cfg-nomes">
+    <h2>Nomes</h2>
+    <p>Quem aparece nas listas suspensas da NIAT e do 5 Porquês. Aqui, corrigir um nome corrige também nos relatórios que já o usam.</p>
+  </div>
+  <div class="grupos" id="nomes"><div class="carregando" style="min-height:120px"><div><div class="giro"></div>Carregando…</div></div></div>
+  <div id="nomes-fora" style="margin-top:14px"></div>
 
   <div class="secao-cfg" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
     <div><h2>Diagrama de Ishikawa — lista de causas</h2>
@@ -93,11 +100,13 @@
 <script src="js/vendor/supabase.js"></script>
 <script src="js/icones.js?v=20261229g"></script>
 <script src="js/config.js?v=20261229"></script>
-<script src="js/app.js?v=20261229k"></script>
+<script src="js/app.js?v=20261229m"></script>
 <script src="js/vendor/jszip.min.js"></script>
 <script src="js/modulos.js?v=20261229i"></script>
 <script src="js/checklist.js?v=20261229e"></script>
 <script src="js/checklist-editor.js?v=20261229i"></script>
+<script src="js/nomes.js?v=20261229m"></script>
+<script src="js/nomes-config.js?v=20261229m"></script>
 <script src="js/backup.js?v=20261229i"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
@@ -327,7 +336,7 @@ async function acaoLista(b) {
     } catch (x) { e.textContent = 'A cópia não foi concluída e nenhum arquivo foi baixado.'; toast('Cópia de segurança: ' + traduzErro(x), 'erro', 8000); }
     b.disabled = false;
   };
-  try { await Promise.all([carregarListas(), carregar(), EDITORCK.iniciar()]); } catch (e) { toast(traduzErro(e), 'erro'); }
+  try { await Promise.all([carregarListas(), carregar(), NOMESCFG.carregar(), EDITORCK.iniciar()]); } catch (e) { toast(traduzErro(e), 'erro'); }
 })();
 </script>
 </body>

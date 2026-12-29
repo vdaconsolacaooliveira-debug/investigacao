@@ -460,3 +460,12 @@ dialog.dlg::backdrop { background: rgba(0,0,0,.35); }
   #form .action-table td:nth-child(4)::before { content: 'Status'; }
   #form .action-table td:nth-child(5)::before { content: 'Replicar para outras unidades?'; }
 }
+
+/* ── Nomes em lista (js/nomes.js) ── */
+.nomes { cursor: default; }
+.nomes .nome { display: inline-flex; align-items: center; gap: 3px; margin: 1px 3px 2px 0; padding: 2px 3px 2px 7px; border-radius: 10px; background: #e8eef5; color: #1a3a5c; font-size: 11.5px; line-height: 1.3; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.nomes .nome.fora { background: #fdf1d6; color: #7a5200; }
+.nomes .nome button { border: none; background: none; padding: 2px; margin: 0; cursor: pointer; color: inherit; opacity: .6; display: inline-flex; flex: none; }
+.nomes .nome button:hover { opacity: 1; }
+.nomes select { display: block; width: 100%; min-width: 0; box-sizing: border-box; border: none; background: transparent; font: inherit; font-size: 11.5px; color: #5b6570; padding: 3px 0; cursor: pointer; }
+@media print { .nomes select, .nomes .nome button { display: none !important; } .nomes .nome { background: none !important; color: inherit !important; padding: 0; font-size: inherit; } .nomes .nome + .nome::before { content: '/ '; } }
