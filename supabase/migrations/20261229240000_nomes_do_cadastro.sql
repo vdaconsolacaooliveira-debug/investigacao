@@ -85,14 +85,16 @@ create trigger propagar_nome after update on public.gestores for each row execut
 
 create or replace function public.propagar_nome_usuario() returns trigger
 language plpgsql security definer set search_path = public as $f$
-declare e uuid;
+declare e uuid; antes text := current_setting('sst.empresa_log', true);
 begin
   if privado.nome_limpo(new.nome) = '' then return null; end if;
   for e in select id from public.empresas where new.super_admin or id in (select empresa_id from public.membros where perfil_id = new.id) loop
+    perform set_config('sst.empresa_log', e::text, true);   -- cada empresa com o seu Histórico
     perform privado.renomear_pessoa(e, new.id, old.nome, new.nome);
+    update public.tecnicos set nome = new.nome where perfil_id = new.id and empresa_id = e;
+    update public.gestores set nome = new.nome where perfil_id = new.id and empresa_id = e;
   end loop;
-  update public.tecnicos set nome = new.nome where perfil_id = new.id;
-  update public.gestores set nome = new.nome where perfil_id = new.id;
+  perform set_config('sst.empresa_log', coalesce(antes, ''), true);
   return null;
 end $f$;
 drop trigger if exists propagar_nome_usuario on public.perfis;
@@ -127,5 +129,13 @@ revoke execute on function public.corrigir_nome_usuario(uuid, text) from public,
 grant execute on function public.corrigir_nome_usuario(uuid, text) to authenticated;
 
 -- Acerta o que já existe
-update public.tecnicos set nome = nome where perfil_id is not null;
-update public.gestores set nome = nome where perfil_id is not null;
+do $do$
+declare e uuid;
+begin
+  for e in select id from public.empresas loop
+    perform set_config('sst.empresa_log', e::text, true);
+    update public.tecnicos set nome = nome where perfil_id is not null and empresa_id = e;
+    update public.gestores set nome = nome where perfil_id is not null and empresa_id = e;
+  end loop;
+  perform set_config('sst.empresa_log', '', true);
+end $do$;
