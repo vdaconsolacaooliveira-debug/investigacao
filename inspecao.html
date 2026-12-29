@@ -26,6 +26,17 @@
   .res button[data-r=C].on { background: #0ca30c; border-color: #0ca30c; color: #fff; }
   .res button[data-r=NC].on { background: #d03b3b; border-color: #d03b3b; color: #fff; }
   .res button[data-r=NA].on { background: #6b7280; border-color: #6b7280; color: #fff; }
+  .item-topo .obr { color: #d03b3b; font-weight: 700; }
+  .item-topo .refer { display: block; font-size: 11.5px; color: var(--cinza); margin-top: 2px; }
+  .item.falta { background: #fff5f5; box-shadow: inset 4px 0 0 #d03b3b; }
+  .falta-t { display: block; font-size: 11.5px; font-weight: 700; color: #b42318; margin-top: 2px; }
+  .sec-chk { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; background: #eef2f7; color: var(--azul); font-size: 13px; border-bottom: 1px solid var(--borda); }
+  .sec-chk span { font-size: 11.5px; color: var(--cinza); }
+  .opcoes { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opcoes button { font: inherit; font-size: 13px; border: 1.5px solid var(--borda); background: #fff; border-radius: 18px; padding: 7px 13px; cursor: pointer; color: #374151; display: inline-flex; gap: 7px; align-items: center; }
+  .opcoes button i { width: 14px; height: 14px; border: 1.5px solid #9aa5b1; border-radius: 3px; font-style: normal; font-size: 11px; line-height: 12px; text-align: center; }
+  .opcoes button.on { background: var(--azul); border-color: var(--azul); color: #fff; font-weight: 600; }
+  .opcoes button.on i { border-color: #fff; }
   .item-det { margin: 10px 0 0 34px; display: grid; gap: 8px; }
   .item-det textarea, .item-det input, .item-det select { font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid #cfd5dd; border-radius: 6px; width: 100%; background: #fff; }
   .item-det textarea { min-height: 40px; resize: vertical; }
@@ -41,14 +52,16 @@
   .item.elogio .txt::before { content: 'Destaque positivo · '; color: #1b6b1f; font-weight: 700; }
   .item.avulso .txt::before { content: 'Apontamento · '; color: #a3123f; font-weight: 700; }
   table.plano td, table.plano th { font-size: 12.5px; }
-  .ro .res button, .ro .item-det textarea, .ro .item-det input:not(.st), .ro .item-det select:not(.st) { pointer-events: none; }
+  .ro .res button, .ro .opcoes button, .ro .item-det textarea, .ro .item-det input:not(.st), .ro .item-det select:not(.st) { pointer-events: none; }
   .cab-print { display: none; }
   @media print {
-    .barra-insp, .sem-impressao, .fotos .f button, .res button:not(.on) { display: none !important; }
+    .barra-insp, .sem-impressao, .fotos .f button, .res button:not(.on), .opcoes button:not(.on), .vazio-imp, .falta-t { display: none !important; }
+    .sec-chk, .res button.on, .opcoes button.on { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sec-chk { break-after: avoid; }
     .cab-print { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid var(--azul); padding-bottom: 10px; margin-bottom: 12px; }
     .cab-print img { height: 46px; }
     .item { break-inside: avoid; }
-    .item-det textarea, .item-det input, .item-det select { border: 0; padding: 0; }
+    .item-det textarea, .item-det input, .item-det select { border: 0; padding: 0; min-height: 0; resize: none; }
   }
 </style>
 </head>
@@ -97,10 +110,11 @@
 <script src="js/config.js?v=20261229"></script>
 <script src="js/app.js?v=20261229d"></script>
 <script src="js/modulos.js?v=20261229"></script>
+<script src="js/checklist.js?v=20261229e"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
 const $ = id => document.getElementById(id);
-let eu, insp, gestores = [], urls = {}, sujo = false, podeEditar = false;
+let eu, insp, gestores = [], urls = {}, sujo = false, podeEditar = false, mostrarFalta = false;
 const marcarSujo = () => { sujo = true; $('salvo').textContent = 'Alterações não salvas'; };
 
 function gestoresDaUnidade(atual) {
@@ -110,20 +124,39 @@ function opGestores(atual) {
   return `<option value="">Escolha o responsável…</option>${gestoresDaUnidade(atual).map(g => `<option value="${g.id}" ${g.id === atual ? 'selected' : ''}>${esc(g.nome)}${g.cargo ? ' · ' + esc(g.cargo) : ''}</option>`).join('')}`;
 }
 
+const ROT_RES = { C: 'Conforme', NC: 'Não conforme', NA: 'Não se aplica' };
+function campoResposta(x) {
+  const t = CHECK.respostaDe(x);
+  if (t === 'texto') return `<textarea data-v placeholder="Resposta">${esc(x.valor || '')}</textarea>`;
+  if (t === 'numero') return `<input data-v type="number" step="any" inputmode="decimal" value="${esc(x.valor ?? '')}" placeholder="Número" style="max-width:220px">`;
+  if (t === 'data') return `<input data-v type="date" value="${esc(x.valor || '')}" style="max-width:220px">`;
+  if (CHECK.temOpcoes(t)) {
+    const multi = t === 'multipla_escolha', on = o => multi ? (x.valor || []).includes(o) : x.valor === o;
+    return `<div class="opcoes" role="group" aria-label="${multi ? 'Marque uma ou mais' : 'Marque uma'}">${x.opcoes.map((o, n) => `<button type="button" data-op="${n}" class="${on(o) ? 'on' : ''}" aria-pressed="${on(o)}">${multi ? `<i>${on(o) ? '✓' : ''}</i>` : ''}${esc(o)}</button>`).join('')}</div>`;
+  }
+  return '';
+}
 function desenharItens() {
-  const it = insp.itens;
-  let n = 0;
+  const it = insp.itens, ck = it.filter(CHECK.doChecklist);
+  let n = 0, secao = '';
   $('itens').innerHTML = it.map((x, i) => {
-    const tipo = x.tipo || 'check';
-    if (tipo === 'check') n++;
-    const a = x.acao || {};
-    return `<div class="item ${tipo === 'elogio' ? 'elogio' : tipo === 'avulso' ? 'avulso' : ''}" data-i="${i}">
-      <div class="item-topo"><span class="n">${tipo === 'check' ? n : ''}</span>
-        <div class="txt">${tipo === 'check' ? esc(x.texto) : `<input data-c="texto" value="${esc(x.texto)}" placeholder="${tipo === 'elogio' ? 'O que estava muito bom (ex.: caminho seguro bem sinalizado)' : 'O que foi encontrado'}" style="font:inherit;border:1px solid #cfd5dd;border-radius:6px;padding:6px 8px;width:calc(100% - 20px)">`}</div>
-        ${tipo === 'check' ? `<div class="res">${['C', 'NC', 'NA'].map(r => `<button type="button" data-r="${r}" class="${x.res === r ? 'on' : ''}" title="${{ C: 'Conforme', NC: 'Não conforme', NA: 'Não se aplica' }[r]}">${r}</button>`).join('')}</div>`
+    const tipo = x.tipo || 'check', chk = tipo === 'check', t = CHECK.respostaDe(x), conf = t === 'conformidade';
+    if (chk) n++;
+    const a = x.acao || {}, falta = mostrarFalta ? CHECK.falta(x) : [];
+    let cab = '';
+    if (chk && (x.secao || '') !== secao) {
+      secao = x.secao || '';
+      if (secao) cab = `<div class="sec-chk"><b>${esc(secao)}</b><span data-sec="${esc(secao)}"></span></div>`;
+    }
+    const fotoObr = chk && (t === 'foto' ? x.obrigatorio : x.foto === 'sempre' || (x.foto === 'se_nao_conforme' && x.res === 'NC'));
+    return `${cab}<div class="item ${tipo === 'elogio' ? 'elogio' : tipo === 'avulso' ? 'avulso' : ''} ${falta.length ? 'falta' : ''}" data-i="${i}">
+      <div class="item-topo"><span class="n">${chk ? n : ''}</span>
+        <div class="txt">${chk ? `${esc(x.texto)}${x.obrigatorio ? ' <span class="obr" title="Item obrigatório">*</span>' : ''}${x.referencia ? `<span class="refer">${esc(x.referencia)}</span>` : ''}${falta.length ? `<span class="falta-t">Falta ${falta.join(' e ')}</span>` : ''}` : `<input data-c="texto" value="${esc(x.texto)}" placeholder="${tipo === 'elogio' ? 'O que estava muito bom (ex.: caminho seguro bem sinalizado)' : 'O que foi encontrado'}" style="font:inherit;border:1px solid #cfd5dd;border-radius:6px;padding:6px 8px;width:calc(100% - 20px)">`}</div>
+        ${chk ? `<div class="res">${(conf ? ['C', 'NC', 'NA'] : ['NC', 'NA']).map(r => `<button type="button" data-r="${r}" class="${x.res === r ? 'on' : ''}" aria-pressed="${x.res === r}" title="${ROT_RES[r]}">${r}</button>`).join('')}</div>`
           : `<button type="button" class="btn pequeno perigo sem-impressao" data-rem title="Remover">${SST.ic('trash-2', 13)}</button>`}
       </div>
-      <div class="item-det" ${x.res || tipo !== 'check' ? '' : 'hidden'}>
+      <div class="item-det" ${x.res || !conf || !chk || falta.length ? '' : 'hidden'}>
+        ${chk && x.res !== 'NA' ? campoResposta(x) : ''}
         <textarea data-c="obs" placeholder="Observação (opcional)">${esc(x.obs || '')}</textarea>
         ${x.res === 'NC' ? `<div class="acao-box">
           <div class="tit">${SST.ic('triangle-alert', 14)}Ação para corrigir</div>
@@ -133,10 +166,11 @@ function desenharItens() {
           <div><label>Situação</label><select data-a="status" class="st">${SST.opcoesStatus(a.status || 'pendente')}</select></div>
         </div>` : ''}
         <div class="fotos">${(x.fotos || []).map((f, fi) => `<div class="f"><a href="${urls[f] || '#'}" target="_blank" rel="noopener"><img src="${urls[f] || ''}" alt="Foto"></a><button type="button" data-delfoto="${fi}" title="Remover foto">×</button></div>`).join('')}
-          <button type="button" class="btn pequeno sem-impressao" data-foto>${SST.ic('camera', 14)}<span>Foto</span></button></div>
+          <button type="button" class="btn pequeno sem-impressao" data-foto>${SST.ic('camera', 14)}<span>Foto${fotoObr ? ' (obrigatória)' : ''}</span></button></div>
       </div>
     </div>`;
   }).join('') || '<div class="vazio-p">Sem itens.</div>';
+  contarSecoes();
   $('itens').querySelectorAll('.item').forEach(div => {
     const x = insp.itens[+div.dataset.i];
     div.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
@@ -144,6 +178,14 @@ function desenharItens() {
       if (x.res === 'NC' && !x.acao) x.acao = { id: SST.novoId(), oque: '', gestor_id: '', quem: '', prazo: '', status: 'pendente' };
       marcarSujo(); desenharItens(); desenharResumo();
       if (x.res === 'NC') setTimeout(() => { const el = $('itens').querySelector(`[data-i="${div.dataset.i}"] [data-a=oque]`); if (el) el.focus(); }, 30);
+    });
+    const v = div.querySelector('[data-v]');
+    if (v) v.oninput = () => { x.valor = v.value; marcarSujo(); desenharResumo(); };
+    div.querySelectorAll('[data-op]').forEach(b => b.onclick = () => {
+      const o = x.opcoes[+b.dataset.op];
+      if (CHECK.respostaDe(x) === 'multipla_escolha') x.valor = (x.valor || []).includes(o) ? x.valor.filter(y => y !== o) : x.opcoes.filter(y => y === o || (x.valor || []).includes(y));
+      else x.valor = x.valor === o ? '' : o;
+      marcarSujo(); desenharItens(); desenharResumo();
     });
     div.querySelectorAll('[data-c]').forEach(el => el.oninput = () => { x[el.dataset.c] = el.value; marcarSujo(); });
     div.querySelectorAll('[data-a]').forEach(el => el.onchange = el.oninput = () => {
@@ -154,16 +196,21 @@ function desenharItens() {
     });
     const rem = div.querySelector('[data-rem]'); if (rem) rem.onclick = () => { if (confirm('Remover este item?')) { insp.itens.splice(+div.dataset.i, 1); marcarSujo(); desenharItens(); desenharResumo(); } };
     div.querySelector('[data-foto]').onclick = () => adicionarFoto(x);
-    div.querySelectorAll('[data-delfoto]').forEach(b => b.onclick = () => { x.fotos.splice(+b.dataset.delfoto, 1); marcarSujo(); desenharItens(); });
+    div.querySelectorAll('[data-delfoto]').forEach(b => b.onclick = () => { x.fotos.splice(+b.dataset.delfoto, 1); marcarSujo(); desenharItens(); desenharResumo(); });
   });
   desenharPlano();
 }
+// Andamento de cada seção, no título dela
+function contarSecoes() {
+  document.querySelectorAll('[data-sec]').forEach(s => {
+    const l = insp.itens.filter(x => CHECK.doChecklist(x) && (x.secao || '') === s.dataset.sec);
+    s.textContent = `${l.filter(CHECK.respondido).length} de ${l.length}`;
+  });
+}
 function desenharResumo() {
-  const ch = insp.itens.filter(x => (x.tipo || 'check') === 'check');
-  const c = ch.filter(x => x.res === 'C').length, nc = insp.itens.filter(x => x.res === 'NC').length, na = ch.filter(x => x.res === 'NA').length;
-  const resp = ch.filter(x => x.res).length, el = insp.itens.filter(x => x.tipo === 'elogio').length;
-  const pct = (c + ch.filter(x => x.res === 'NC').length) ? Math.round(100 * c / (c + ch.filter(x => x.res === 'NC').length)) : null;
-  $('placar').innerHTML = `<div class="sst-card"><b>${resp}/${ch.length}</b><span>itens verificados</span></div>
+  const { c, nc, na, resp, total, el, pct } = CHECK.contar(insp.itens);
+  contarSecoes();
+  $('placar').innerHTML = `<div class="sst-card"><b>${resp}/${total}</b><span>itens verificados</span></div>
     <div class="sst-card"><b style="color:#0ca30c">${c}</b><span>conformes</span></div>
     <div class="sst-card"><b style="color:#d03b3b">${nc}</b><span>não conformidades</span></div>
     <div class="sst-card"><b style="color:#6b7280">${na}</b><span>não se aplica</span></div>
@@ -194,7 +241,7 @@ function adicionarFoto(x) {
         urls[caminho] = URL.createObjectURL(blob);
       } catch (e) { toast(traduzErro(e), 'erro'); }
     }
-    marcarSujo(); desenharItens(); salvar(true);
+    marcarSujo(); desenharItens(); desenharResumo(); salvar(true);
   };
   inp.click();
 }
@@ -203,7 +250,18 @@ function validar() {
   const falta = insp.itens.filter(x => x.res === 'NC' && x.acao && (!x.acao.oque || !x.acao.gestor_id || !x.acao.prazo));
   return falta.length ? `${falta.length} não conformidade(s) sem ação completa (o que fazer, responsável e prazo).` : '';
 }
+// Item obrigatório sem resposta ou sem foto impede finalizar
+function barrarFalta() {
+  const n = insp.itens.filter(x => CHECK.falta(x).length).length;
+  mostrarFalta = n > 0;
+  if (!n) return false;
+  desenharItens();
+  document.querySelector('.item.falta').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  toast(`${n} item(ns) obrigatório(s) sem resposta ou sem foto. Estão marcados em vermelho.`, 'erro', 6000);
+  return true;
+}
 async function salvar(silencioso) {
+  if (insp.situacao === 'finalizada' && barrarFalta()) return false;
   insp.itens.forEach(x => { if (x.acao) { x.acao.quando = SST.dataBR(x.acao.prazo); SST.ajustarConclusao(x.acao); } });
   const b = $('b-salvar'); b.disabled = true;
   try {
@@ -226,8 +284,8 @@ async function mudarSituacao(situacao) {
   } catch (e) { toast(traduzErro(e), 'erro'); return false; }
 }
 async function finalizar() {
-  const ch = insp.itens.filter(x => (x.tipo || 'check') === 'check');
-  const semResp = ch.filter(x => !x.res).length;
+  if (barrarFalta()) return;
+  const semResp = insp.itens.filter(x => CHECK.doChecklist(x) && !CHECK.respondido(x)).length;
   const v = validar();
   if (v) return toast(v, 'erro', 6000);
   if (semResp && !confirm(`${semResp} item(ns) do checklist sem resposta. Finalizar mesmo assim?`)) return;
@@ -271,6 +329,9 @@ function aplicarModo() {
     setTimeout(() => { if (eu.papel !== 'admin') location.href = 'inspecoes.html'; else location.reload(); }, 1200);
   };
   $('b-imprimir').onclick = async () => { if (sujo) await salvar(true); window.print(); };
+  // na impressão, o texto aparece inteiro e o campo vazio some
+  window.addEventListener('beforeprint', () => document.querySelectorAll('.item-det textarea, #f-obs').forEach(t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; t.classList.toggle('vazio-imp', !t.value.trim()); }));
+  window.addEventListener('afterprint', () => document.querySelectorAll('.item-det textarea, #f-obs').forEach(t => { t.style.height = ''; }));
   $('b-apont').onclick = () => { insp.itens.push({ id: SST.novoId(), tipo: 'avulso', texto: '', res: 'NC', acao: { id: SST.novoId(), oque: '', gestor_id: '', quem: '', prazo: '', status: 'pendente' }, fotos: [] }); marcarSujo(); desenharItens(); desenharResumo(); const l = $('itens').lastElementChild; l.scrollIntoView({ block: 'center' }); l.querySelector('[data-c=texto]').focus(); };
   $('b-elogio').onclick = () => { insp.itens.push({ id: SST.novoId(), tipo: 'elogio', texto: '', res: '', fotos: [] }); marcarSujo(); desenharItens(); desenharResumo(); const l = $('itens').lastElementChild; l.scrollIntoView({ block: 'center' }); l.querySelector('[data-c=texto]').focus(); };
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); salvar(); } });

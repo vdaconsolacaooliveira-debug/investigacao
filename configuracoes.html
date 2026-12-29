@@ -40,6 +40,13 @@
   .novo-item input:focus { border-color: var(--azul); box-shadow: 0 0 0 3px rgba(26,58,92,.12); }
   .salvo { animation: pisca 1s ease-out; }
   @keyframes pisca { from { background: #e6f4e7; } to { background: transparent; } }
+  .ck-item { display: flex; gap: 6px; align-items: flex-start; margin-bottom: 5px; }
+  .ck-item .ck-n { width: 22px; font-size: 12px; color: var(--cinza); text-align: right; padding-top: 7px; }
+  .ck-item input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid transparent; border-radius: 5px; font: inherit; font-size: 13px; background: #f8f9fb; }
+  .ck-marcas { display: flex; gap: 5px; flex-wrap: wrap; margin: 3px 0 4px; }
+  .ck-marcas span { font-size: 11px; background: #eef2f7; color: #43506b; border-radius: 8px; padding: 1px 7px; }
+  .ck-sec { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; color: var(--azul); margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--borda); }
+  .ck-sec span { display: inline-flex; gap: 6px; }
   .secao-cfg { margin: 28px 0 12px; }
   .secao-cfg h2 { margin: 0; font-size: 17px; color: var(--azul); }
   .secao-cfg p { margin: 3px 0 0; font-size: 12.5px; color: var(--cinza); }
@@ -78,7 +85,7 @@
   <div class="grupos" id="grupos"><div class="carregando" style="min-height:200px"><div><div class="giro"></div>Carregando…</div></div></div>
 
   <div class="secao-cfg" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
-    <div><h2>Checklists de inspeção</h2><p>Itens verificados em cada inspeção de NR. Mudanças valem para as próximas inspeções; as já feitas não mudam.</p></div>
+    <div><h2>Checklists de inspeção</h2><p>Itens verificados em cada inspeção. Cada item pode ter tipo de resposta, foto, seção, referência da norma e ser obrigatório. Mudanças valem para as próximas inspeções; as já feitas não mudam.</p></div>
     <button class="btn primario" type="button" id="ck-novo">+ Novo checklist</button>
   </div>
   <div id="checklists"><div class="carregando" style="min-height:120px"><div><div class="giro"></div>Carregando…</div></div></div>
@@ -95,6 +102,7 @@
 <script src="js/app.js?v=20261229d"></script>
 <script src="js/vendor/jszip.min.js"></script>
 <script src="js/modulos.js?v=20261229"></script>
+<script src="js/checklist.js?v=20261229e"></script>
 <script src="js/backup.js?v=20261229"></script>
 <script>
 const { sb, esc, toast, traduzErro } = SST;
@@ -318,6 +326,50 @@ async function carregarChecklists() {
   if (m.error || i.error) throw (m.error || i.error);
   ckModelos = m.data; ckItens = i.data; desenharChecklists();
 }
+// Grava só a ordem que mudou
+async function ordenar(l) {
+  const mud = l.map((x, n) => [x, n]).filter(([x, n]) => x.ordem !== n);
+  const rs = await Promise.all(mud.map(([x, n]) => sb.from('checklist_itens').update({ ordem: n }).eq('id', x.id)));
+  const err = rs.find(r => r.error); if (err) throw err.error;
+  mud.forEach(([x, n]) => { x.ordem = n; });
+  ckItens.sort((a, b) => a.ordem - b.ordem);
+}
+// Itens da mesma seção ficam juntos, na ordem em que as seções aparecem
+const porSecao = l => [...new Set(l.map(x => x.secao || ''))].flatMap(s => l.filter(x => (x.secao || '') === s));
+async function incluirItem(m, campos) {
+  const its = ckItens.filter(i => i.modelo_id === m.id && i.ativo);
+  const { data, error } = await sb.from('checklist_itens').insert({ modelo_id: m.id, ordem: its.length ? Math.max(...its.map(x => x.ordem)) + 1 : 0, ...campos }).select().single();
+  if (error) throw error;
+  ckItens.push(data);
+  await ordenar(porSecao([...its, data]));
+}
+async function janelaItem(its, it) {
+  const linhas = t => [...new Set(String(t || '').split('\n').map(x => x.trim()).filter(Boolean))];
+  const v = await MOD.janela({ titulo: it ? 'Editar item do checklist' : 'Novo item do checklist', botao: it ? 'Salvar' : 'Incluir',
+    valores: it ? { ...it, opcoes: (it.opcoes || []).join('\n') } : { tipo_resposta: 'texto', foto: 'nao', secao: its.length ? its[its.length - 1].secao || '' : '' },
+    campos: [
+      { k: 'texto', rot: 'Item ou pergunta', tipo: 'textarea', ob: true, inteiro: true },
+      { k: 'tipo_resposta', rot: 'Tipo de resposta', tipo: 'select', op: Object.entries(CHECK.TIPOS) },
+      { k: 'foto', rot: 'Foto', tipo: 'select', op: Object.entries(CHECK.FOTO) },
+      { k: 'opcoes', rot: 'Opções de resposta', tipo: 'textarea', inteiro: true, dica: 'Uma por linha, no mínimo duas.' },
+      { k: 'secao', rot: 'Seção', dica: 'Itens da mesma seção ficam juntos. Em branco, sem seção.', attrs: 'list="ck-secoes"' },
+      { k: 'referencia', rot: 'Referência da norma', attrs: 'placeholder="Ex.: NR-12, 12.5.1"' },
+      { k: 'obrigatorio', rot: 'Obrigatório', tipo: 'check', inteiro: true, texto: 'A inspeção só pode ser finalizada com este item respondido' }
+    ],
+    html: `<datalist id="ck-secoes">${[...new Set(its.map(x => x.secao).filter(Boolean))].map(s => `<option value="${esc(s)}">`).join('')}</datalist>`,
+    aoAbrir: d => {
+      const t = d.querySelector('#j-tipo_resposta');
+      const ver = () => {
+        d.querySelector('#j-opcoes').closest('.campo').hidden = !CHECK.temOpcoes(t.value);
+        d.querySelector('#j-foto').closest('.campo').hidden = t.value === 'foto';
+      };
+      t.onchange = ver; ver();
+    },
+    validar: v => CHECK.temOpcoes(v.tipo_resposta) && linhas(v.opcoes).length < 2 ? 'Escreva pelo menos duas opções, uma por linha.' : ''
+  });
+  if (!v) return null;
+  return { ...v, opcoes: CHECK.temOpcoes(v.tipo_resposta) ? linhas(v.opcoes) : [], foto: v.tipo_resposta === 'foto' ? 'nao' : v.foto };
+}
 function desenharChecklists() {
   const el = document.getElementById('checklists');
   el.innerHTML = ckModelos.map(m => {
@@ -330,12 +382,19 @@ function desenharChecklists() {
           <input data-c="titulo" value="${esc(m.titulo)}" style="flex:1;min-width:220px;padding:7px 9px;border:1px solid #cfd5dd;border-radius:6px;font:inherit;font-size:13px">
           <button class="btn pequeno ${m.ativo ? 'perigo' : ''}" data-op="ativo">${m.ativo ? 'Desativar checklist' : 'Reativar'}</button>
         </div>
-        ${its.map((i, n) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px" data-i="${i.id}"><span style="width:22px;font-size:12px;color:var(--cinza);text-align:right">${n + 1}</span>
-          <input data-ci="texto" value="${esc(i.texto)}" style="flex:1;padding:6px 8px;border:1px solid transparent;border-radius:5px;font:inherit;font-size:13px;background:#f8f9fb">
-          <button class="btn pequeno" data-op="sobe" title="Subir" ${n ? '' : 'disabled'}>${SST.ic('chevron-up', 13)}</button>
-          <button class="btn pequeno" data-op="desce" title="Descer" ${n < its.length - 1 ? '' : 'disabled'}>${SST.ic('chevron-down', 13)}</button>
-          <button class="btn pequeno perigo" data-op="rem" title="Remover">${SST.ic('trash-2', 13)}</button></div>`).join('')}
-        <div style="display:flex;gap:6px;margin-top:8px"><input data-novo placeholder="Novo item do checklist" style="flex:1;padding:7px 9px;border:1px solid #cfd5dd;border-radius:6px;font:inherit;font-size:13px"><button class="btn pequeno" data-op="add">Incluir</button></div>
+        ${its.map((i, n) => {
+          const s = i.secao || '', ant = n ? its[n - 1].secao || '' : '', prox = n < its.length - 1 ? its[n + 1].secao || '' : null;
+          const marcas = [i.tipo_resposta !== 'conformidade' && CHECK.TIPOS[i.tipo_resposta], i.obrigatorio && 'Obrigatório', i.foto !== 'nao' && 'Foto ' + CHECK.FOTO[i.foto].toLowerCase(), i.referencia].filter(Boolean);
+          return `${s && (!n || s !== ant) ? `<div class="ck-sec">${esc(s)}<span><button class="btn pequeno" data-op="sec-sobe" data-s="${esc(s)}" title="Subir seção" ${n ? '' : 'disabled'}>${SST.ic('chevron-up', 13)}</button>
+            <button class="btn pequeno" data-op="sec-desce" data-s="${esc(s)}" title="Descer seção" ${its.slice(n).some(x => (x.secao || '') !== s) ? '' : 'disabled'}>${SST.ic('chevron-down', 13)}</button></span></div>` : ''}
+          <div class="ck-item" data-i="${i.id}"><span class="ck-n">${n + 1}</span>
+          <div style="flex:1;min-width:0"><input data-ci="texto" value="${esc(i.texto)}" title="${esc(i.texto)}">${marcas.length ? `<div class="ck-marcas">${marcas.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</div>
+          <button class="btn pequeno" data-op="editar" title="Editar item">${SST.ic('pencil', 13)}</button>
+          <button class="btn pequeno" data-op="sobe" title="Subir" ${n && s === ant ? '' : 'disabled'}>${SST.ic('chevron-up', 13)}</button>
+          <button class="btn pequeno" data-op="desce" title="Descer" ${s === prox ? '' : 'disabled'}>${SST.ic('chevron-down', 13)}</button>
+          <button class="btn pequeno perigo" data-op="rem" title="Remover">${SST.ic('trash-2', 13)}</button></div>`; }).join('')}
+        <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><input data-novo placeholder="Novo item de conformidade (C, NC, NA)" style="flex:1;min-width:200px;padding:7px 9px;border:1px solid #cfd5dd;border-radius:6px;font:inherit;font-size:13px"><button class="btn pequeno" data-op="add">Incluir</button>
+          <button class="btn pequeno" data-op="completo">${SST.ic('plus', 13)}<span>Outro tipo de item</span></button></div>
       </div></details>`;
   }).join('') || '<div class="sst-card vazio-p">Nenhum checklist.</div>';
   el.querySelectorAll('details').forEach(d => {
@@ -363,17 +422,25 @@ function desenharChecklists() {
         if (b.dataset.op === 'ativo') { const { error } = await sb.from('checklist_modelos').update({ ativo: !m.ativo }).eq('id', m.id); if (error) throw error; m.ativo = !m.ativo; }
         if (b.dataset.op === 'add') {
           const t = novo.value.trim(); if (!t) return novo.focus();
-          const ordem = its.length ? Math.max(...its.map(x => x.ordem)) + 1 : 0;
-          const { data, error } = await sb.from('checklist_itens').insert({ modelo_id: m.id, texto: t, ordem }).select().single(); if (error) throw error;
-          ckItens.push(data);
+          await incluirItem(m, { texto: t, secao: its.length ? its[its.length - 1].secao || '' : '' });
+        }
+        if (b.dataset.op === 'completo' || b.dataset.op === 'editar') {
+          const v = await janelaItem(its, it); if (!v) return;
+          if (it) {
+            const { error } = await sb.from('checklist_itens').update(v).eq('id', it.id); if (error) throw error;
+            Object.assign(it, v); await ordenar(porSecao(its)); toast('Item atualizado.', 'ok');
+          } else await incluirItem(m, v);
+        }
+        if (/^sec-/.test(b.dataset.op)) {
+          const ss = [...new Set(its.map(x => x.secao || ''))], k = ss.indexOf(b.dataset.s), k2 = k + (b.dataset.op === 'sec-sobe' ? -1 : 1);
+          [ss[k], ss[k2]] = [ss[k2], ss[k]];
+          await ordenar(ss.flatMap(s => its.filter(x => (x.secao || '') === s)));
         }
         if (b.dataset.op === 'rem') { if (!confirm('Remover este item do checklist?')) return; const { error } = await sb.from('checklist_itens').update({ ativo: false }).eq('id', it.id); if (error) throw error; it.ativo = false; }
         if (b.dataset.op === 'sobe' || b.dataset.op === 'desce') {
-          const idx = its.indexOf(it), outro = its[idx + (b.dataset.op === 'sobe' ? -1 : 1)];
-          its.forEach((x, n) => x.ordem = n);
-          [it.ordem, outro.ordem] = [outro.ordem, it.ordem];
-          for (const x of [it, outro]) { const { error } = await sb.from('checklist_itens').update({ ordem: x.ordem }).eq('id', x.id); if (error) throw error; }
-          ckItens.sort((a, b) => a.ordem - b.ordem);
+          const l = [...its], k = l.indexOf(it), k2 = k + (b.dataset.op === 'sobe' ? -1 : 1);
+          [l[k], l[k2]] = [l[k2], l[k]];
+          await ordenar(l);
         }
         desenharChecklists(); const dd = document.querySelector(`details[data-m="${m.id}"]`); dd.open = true; if (b.dataset.op === 'add') dd.querySelector('[data-novo]').focus();
       } catch (er) { toast(traduzErro(er), 'erro'); }

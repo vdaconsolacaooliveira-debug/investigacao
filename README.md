@@ -34,6 +34,7 @@ Registro de investigações de acidentes (NIAT, FOR 005-001) e análises dos 5 P
 - **Edição ao mesmo tempo:** se um relatório ou inspeção mudou depois que você o abriu, o sistema avisa antes de salvar e deixa escolher entre voltar, abrir a versão atual ou salvar por cima.
 - **Cópia de segurança:** o plano gratuito do Supabase não faz cópia automática. Em Configurações, o Administrador baixa um .zip com dados e fotos.
 - **Higiene Ocupacional:** reúne o eSocial S-2240. Os colaboradores, as funções e os CAs continuam cadastrados em Prevenção > EPI.
+- **Checklists:** cada item tem tipo de resposta (conformidade, texto, número, data, escolha única, múltipla escolha ou foto), foto opcional ou obrigatória, seção e referência da norma. Item obrigatório sem resposta ou sem foto impede finalizar a inspeção. A inspeção guarda uma cópia dos itens; mudar o checklist não altera as já feitas. Regras em `js/checklist.js`.
 - **Fotos:** reduzidas no navegador (máx. 1600 px) e guardadas no Storage do Supabase, visíveis só para quem pode abrir o relatório.
 
 ## Siglas das unidades
